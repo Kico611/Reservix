@@ -1,192 +1,286 @@
-# Reservix 📅
+ <div align="center">
 
-> Fullstack sustav za upravljanje rezervacijama salona — korisnici rezerviraju termine putem **WhatsApp-a**, a vlasnici upravljaju rasporedom kroz **React dashboard**
----
+# 📅 Reservix
 
-## 🧩 O projektu
+### WhatsApp-Based Appointment Booking & Salon Management System
 
-Reservix automatizira cijeli proces rezervacija za salone i slične uslužne djelatnosti. Korisnici šalju poruku na WhatsApp broj, bot ih provodi kroz odabir salona, usluge i termina, a sve se sprema u Firebase u realnom vremenu. Vlasnik pristupa dashboardu gdje pregleda tjedni raspored, oslobađa ili otkazuje termine i upravlja uslugama.
+![Python](https://img.shields.io/badge/Python-3.x-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-Backend-009688?logo=fastapi&logoColor=white)
+![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
+![Firebase](https://img.shields.io/badge/Firebase-Firestore%20%26%20Auth-FFCA28?logo=firebase&logoColor=black)
+![Docker](https://img.shields.io/badge/Docker-containerized-2496ED?logo=docker&logoColor=white)
+![DigitalOcean](https://img.shields.io/badge/DigitalOcean-hosting-0080FF?logo=digitalocean&logoColor=white)
 
----
+**📲 WhatsApp Appointment Booking &nbsp;|&nbsp; 🖥️ Salon Management Dashboard &nbsp;|&nbsp; ☁️ Cloud Deployment**
 
-## ✨ Funkcionalnosti
-
-### 📲 WhatsApp bot (backend)
-- Vođenje korisnika kroz rezervaciju korak po korak: **salon → usluga → termin → potvrda**
-- Automatsko generiranje slobodnih termina uz poštivanje radnog vremena, zauzetih termina i pauza
-- Preskakanje termina koji su bliže od 1h od trenutnog vremena
-- Otkazivanje rezervacije putem WhatsApp-a (`otkazi` / `otkaži`)
-- Slanje potvrde rezervacije i obavijesti o otkazivanju korisniku
-- Automatsko čišćenje isteklih rasporeda svakog ponedjeljka u 6:00 (APScheduler)
-- Session management s automatskim istekom stanja nakon 20 minuta neaktivnosti
-
-### 🖥️ React dashboard (frontend)
-- **Tjedni pregled rasporeda** s prikazom svih zauzetih i slobodnih termina
-- Navigacija po tjednima (prethodni / sljedeći tjedan)
-- Zoom kontrole za prilagodbu prikaza
-- **Oslobađanje termina** direktno iz dashboarda
-- **Otkazivanje rezervacija** s automatskim slanjem WhatsApp obavijesti korisniku
-- **Upravljanje uslugama** (dodavanje, uređivanje, brisanje — naziv, cijena, trajanje)
-- Firebase autentifikacija s protected rutama
-- Responzivan dizajn (mobilni i desktop)
+</div>
 
 ---
 
-## 🛠️ Tech stack
+## 📑 Table of Contents
 
-| Sloj | Tehnologija |
+- [📖 About](#-about)
+- [✨ Features](#-features)
+- [🛠️ Tech Stack](#️-tech-stack)
+- [📁 Project Structure](#-project-structure)
+- [🚀 Getting Started](#-getting-started)
+- [🔄 How the WhatsApp Bot Works](#-how-the-whatsapp-bot-works)
+- [🔌 API Endpoints](#-api-endpoints)
+- [⚙️ Firebase Data Structure](#️-firebase-data-structure)
+- [🌐 Live Demo](#-live-demo)
+
+---
+
+## 📖 About
+
+Reservix is a full-stack appointment management system designed for salons and similar service-based businesses.
+
+Customers book appointments by sending messages to a WhatsApp number. The bot guides them through selecting a salon, service, and available time slot. All booking data is stored in Firebase in real time.
+
+Salon owners access a React dashboard where they can view weekly schedules, free up or cancel appointments, and manage available services.
+
+The system automates the entire booking process, reducing manual scheduling and simplifying appointment management for both customers and salon owners.
+
+---
+
+## ✨ Features
+
+### 📲 WhatsApp Bot (Backend)
+
+- 🔄 Step-by-step appointment booking flow: **Salon → Service → Time Slot → Confirmation**
+- 🕒 Automatic generation of available time slots based on working hours, existing appointments, and breaks.
+- ⏳ Automatically skips time slots that are less than 1 hour away from the current time.
+- ❌ Appointment cancellation via WhatsApp (`otkazi` / `otkaži`).
+- ✅ Automatic booking confirmations and cancellation notifications sent to customers.
+- 🧹 Automatic cleanup of expired schedules every Monday at 6:00 AM using APScheduler.
+- 🔐 Session management with automatic session expiration after 20 minutes of inactivity.
+
+### 🖥️ React Dashboard (Frontend)
+
+- 📅 **Weekly schedule overview** displaying all booked and available time slots.
+- 🗓️ Week navigation (previous / next week).
+- 🔍 Zoom controls for adjusting the schedule view.
+- 🟢 **Freeing up time slots** directly from the dashboard.
+- ❌ **Appointment cancellation** with automatic WhatsApp notifications sent to customers.
+- ⚙️ **Service management** (adding, editing, and deleting services — name, price, and duration).
+- 🔐 Firebase Authentication with protected routes.
+- 📱 Responsive design for mobile and desktop devices.
+
+---
+
+## 🛠️ Tech Stack
+
+| Layer | Technology |
 |---|---|
 | **Backend** | Python 3, FastAPI |
 | **WhatsApp API** | WHAPI (gate.whapi.cloud) |
-| **Baza podataka** | Firebase Firestore |
-| **Autentifikacija** | Firebase Auth |
+| **Database** | Firebase Firestore |
+| **Authentication** | Firebase Auth |
 | **Frontend** | React 18, React Router v6 |
-| **UI komponente** | MUI (Material UI) |
+| **UI Components** | MUI (Material UI) |
 | **Scheduler** | APScheduler |
-| **Containerizacija** | Docker |
+| **Containerization** | Docker |
 | **Hosting** | DigitalOcean |
 
 ---
 
-## 📁 Struktura projekta
+## 📁 Project Structure
 
-```
+```text
 Reservix/
+│
 ├── backend/
-│   ├── main.py                  # FastAPI app — webhook, logika rezervacija, WhatsApp integracija
-│   ├── serviceAccountKey.json   # Firebase service account (nije u repozitoriju)
-│   └── .env                     # Environment varijable (nije u repozitoriju)
+│   ├── main.py                  # FastAPI app — webhook, booking logic, WhatsApp integration
+│   ├── serviceAccountKey.json   # Firebase service account (not included in repository)
+│   └── .env                     # Environment variables (not included in repository)
 │
 └── frontend/
     └── src/
         ├── pages/
-        │   ├── Home.jsx         # Tjedni pregled rasporeda
-        │   ├── Calendar.jsx     # Kalendarski prikaz
-        │   ├── Settings.jsx     # Upravljanje uslugama salona
-        │   ├── Profile.jsx      # Profil korisnika
-        │   └── Login.jsx        # Firebase prijava
+        │   ├── Home.jsx         # Weekly schedule overview
+        │   ├── Calendar.jsx     # Calendar view
+        │   ├── Settings.jsx     # Salon service management
+        │   ├── Profile.jsx      # User profile
+        │   └── Login.jsx        # Firebase authentication
+        │
         ├── components/
-        │   ├── ScheduleTable.jsx    # Tablica rasporeda
-        │   ├── WeekNavigator.jsx    # Navigacija po tjednima
-        │   ├── ZoomControls.jsx     # Zoom kontrole
-        │   ├── TermModal.jsx        # Modal za slobodne termine
-        │   ├── CancelModal.jsx      # Modal za otkazivanje
-        │   ├── FreeModal.jsx        # Modal za oslobađanje
-        │   ├── ModalsContainer.jsx  # Kontejner za modale
-        │   ├── BottomNav.jsx        # Navigacijska traka
-        │   └── ProtectedRoute.jsx   # Zaštita ruta
+        │   ├── ScheduleTable.jsx    # Schedule table
+        │   ├── WeekNavigator.jsx    # Week navigation
+        │   ├── ZoomControls.jsx     # Zoom controls
+        │   ├── TermModal.jsx        # Available time slots modal
+        │   ├── CancelModal.jsx      # Appointment cancellation modal
+        │   ├── FreeModal.jsx        # Freeing up time slots modal
+        │   ├── ModalsContainer.jsx  # Modal container
+        │   ├── BottomNav.jsx        # Navigation bar
+        │   └── ProtectedRoute.jsx   # Route protection
+        │
         ├── hooks/
-        │   ├── useReservations.js   # Hook za upravljanje rezervacijama
-        │   └── useWeekSchedule.js   # Hook za tjedni raspored
+        │   ├── useReservations.js   # Reservation management hook
+        │   └── useWeekSchedule.js   # Weekly schedule hook
+        │
         ├── context/
-        │   └── SalonContext.js      # Globalni state salona
+        │   └── SalonContext.js      # Global salon state
+        │
         └── utils/
-            ├── dateUtils.js         # Pomoćne funkcije za datume
-            └── timeUtils.js         # Pomoćne funkcije za vremena
+            ├── dateUtils.js         # Date utility functions
+            └── timeUtils.js         # Time utility functions
 ```
 
 ---
 
-## 🚀 Pokretanje lokalno
+## 🚀 Getting Started
 
-### Preduvjeti
+### 📋 Prerequisites
 
 - Python 3.10+
 - Node.js 18+
-- Firebase projekt s Firestore i Authentication
-- WHAPI račun i token
+- Firebase project with Firestore and Authentication enabled.
+- WHAPI account and API token.
 
-### 1. Kloniraj repozitorij
+### 1️⃣ Clone the Repository
 
 ```bash
 git clone https://github.com/Kico611/Reservix.git
+
 cd Reservix
 ```
 
-### 2. Backend
+### 2️⃣ Backend Setup
+
+Navigate to the backend directory:
 
 ```bash
 cd backend
+```
+
+Install dependencies:
+
+```bash
 pip install -r requirements.txt
 ```
 
-Kreiraj `.env` datoteku:
+Create a `.env` file:
 
 ```env
-WHAPI_TOKEN=tvoj_whapi_token
+WHAPI_TOKEN=your_whapi_token
 ```
 
-Postavi `serviceAccountKey.json` (preuzmi iz Firebase Console → Project Settings → Service Accounts).
+Set up `serviceAccountKey.json` by downloading your Firebase service account credentials from:
 
-Pokreni backend:
+**Firebase Console → Project Settings → Service Accounts**
+
+Start the backend server:
 
 ```bash
 uvicorn main:app --reload
 ```
 
-API dostupan na: `http://localhost:8000`
+The API will be available at:
 
-### 3. Frontend
+`http://localhost:8000`
+
+### 3️⃣ Frontend Setup
+
+Navigate to the frontend directory:
 
 ```bash
 cd frontend
+```
+
+Install dependencies:
+
+```bash
 npm install
+```
+
+Start the React development server:
+
+```bash
 npm start
 ```
 
-Frontend dostupan na: `http://localhost:3000`
+The frontend will be available at:
 
-Konfiguriraj Firebase u `src/firebase.js` s postavkama svog projekta.
+`http://localhost:3000`
 
----
-
-## 🔄 Kako radi WhatsApp bot
-
-```
-Korisnik pošalje poruku
-        ↓
-Bot prikazuje popis salona
-        ↓
-Korisnik odabere salon (šalje broj)
-        ↓
-Bot prikazuje dostupne usluge
-        ↓
-Korisnik odabere uslugu (šalje broj)
-        ↓
-Bot prikazuje slobodne termine (jutro / popodne)
-        ↓
-Korisnik odabere termin (šalje broj)
-        ↓
-✅ Potvrda rezervacije + WhatsApp poruka korisniku
-```
-
-Za otkazivanje korisnik šalje `otkazi` ili `otkaži` — bot prikazuje sve aktivne rezervacije i korisnik bira koju želi otkazati.
+Configure Firebase in `src/firebase.js` using your own project configuration.
 
 ---
 
-## 🔌 API endpointi
+## 🔄 How the WhatsApp Bot Works
 
-| Metoda | Ruta | Opis |
+The booking process is handled through a conversational WhatsApp flow.
+
+```text
+Customer sends a WhatsApp message
+              |
+              v
+       Bot displays salons
+              |
+              v
+    Customer selects a salon
+       (sends a number)
+              |
+              v
+      Bot displays services
+              |
+              v
+   Customer selects a service
+       (sends a number)
+              |
+              v
+    Bot displays available slots
+         (morning / afternoon)
+              |
+              v
+    Customer selects a time slot
+       (sends a number)
+              |
+              v
+      Booking confirmation
+              |
+              v
+   WhatsApp confirmation sent
+```
+
+### ❌ Appointment Cancellation
+
+To cancel an appointment, the customer sends:
+
+`otkazi` or `otkaži`
+
+The bot displays all active reservations, allowing the customer to select which appointment they want to cancel.
+
+---
+
+## 🔌 API Endpoints
+
+| Method | Endpoint | Description |
 |---|---|---|
-| `POST` | `/webhook/` | Prima WhatsApp poruke (WHAPI webhook) |
-| `POST` | `/cancel_reservation/` | Otkazivanje rezervacije s frontenda |
+| `POST` | `/webhook/` | Receives incoming WhatsApp messages through the WHAPI webhook. |
+| `POST` | `/cancel_reservation/` | Handles appointment cancellations initiated from the frontend. |
 
 ---
 
-## ⚙️ Firebase struktura podataka
+## ⚙️ Firebase Data Structure
 
-```
+The application uses Firebase Firestore to store salon information, services, schedules, and reservations.
+
+```text
 saloni/
   {salon_id}/
     naziv: string
+
     usluge/
       {usluga_id}/
         naziv, cijena, trajanje
+
     raspored/
       {YYYY-MM-DD}/
         pocetak_rada, kraj_rada
         pauze: [{od, do}]
         zauzeti_termini: [{od, do, rezervirao, usluga_id, status?}]
+
     rezervacije/
       {termin_broj}/
         datum, od, do, rezervirao, usluga_id, vrijeme_rezervacije
@@ -194,10 +288,20 @@ saloni/
 
 ---
 
-## 🌐 Live demo
+## 🌐 Live Demo
 
-- **Frontend demo:** [Link](https://www.youtube.com/watch?v=X0nRnJ2sYx4)
-- **WhatsApp demo:** [Video](https://www.instagram.com/reel/DRJ_tfRCKWH/?utm_source=ig_web_copy_link&igsh=MzRlODBiNWFlZA%3D%3D)
+### 🖥️ Frontend Demo
+
+[▶️ Watch the Frontend Demo on YouTube](https://www.youtube.com/watch?v=X0nRnJ2sYx4)
+
+### 📲 WhatsApp Bot Demo
+
+[▶️ Watch the WhatsApp Bot Demo on Instagram](https://www.instagram.com/reel/DRJ_tfRCKWH/?utm_source=ig_web_copy_link&igsh=MzRlODBiNWFlZA%3D%3D)
 
 ---
 
+<div align="center">
+
+⭐ If you find this project useful, consider giving it a star! ⭐
+
+</div>

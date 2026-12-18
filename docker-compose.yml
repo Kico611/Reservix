@@ -1,0 +1,10 @@
+
+services:
+  backend:
+    image: reservix_backend
+    build: ./backend
+    container_name: reservix_backend
+    env_file: ./backend/.env
+    ports:
+      - "8000:8000"
+    restart: unless-stopped

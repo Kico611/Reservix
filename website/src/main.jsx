@@ -190,30 +190,36 @@ function App() {
           <h2>Odaberite svoj Reservix.</h2>
           <p>Dva paketa, ovisno o načinu komunikacije s klijentima.</p>
           <div className="plans">
-            {[
-              [
-                "Basic",
-                "20,00",
-                "Za salone koji žele jednostavan početak.",
-                [
-                  "Automatske rezervacije 24/7",
-                  "Potvrde i podsjetnici",
-                  "Promjena i otkazivanje termina",
-                  "Vlastito administratorsko sučelje",
-                  "Zajednički Reservix WhatsApp broj",
-                ],
-              ],
-              [
-                "Pro",
-                "50,00",
-                "Za salone koji žele vlastiti identitet.",
-                [
-                  "Sve iz Basic paketa",
-                  "Zaseban WhatsApp broj salona",
-                  "Personalizirana komunikacija",
-                  "Zaseban WhatsApp kanal",
-                ],
-              ],
+  {[
+    [
+      "Basic",
+      "25,00",
+      "Idealno za manje salone koji žele automatizirati rezervacije.",
+      [
+        "Zajednički Reservix WhatsApp broj",
+        "Automatske rezervacije 24/7",
+        "Do 2 zaposlenika",
+        "Vlastito administratorsko sučelje",
+        "Automatske potvrde rezervacija",
+        "Promjena i otkazivanje termina",
+        "Standardna korisnička podrška",
+      ],
+    ],
+    [
+      "Pro",
+      "50,00",
+      "Za salone koji žele potpunu kontrolu i vlastiti identitet.",
+      [
+        "Sve iz Basic paketa",
+        "Vlastiti WhatsApp broj salona",
+        "Neograničen broj zaposlenika",
+        "Automatski podsjetnici klijentima",
+        "Vlastiti naziv i logo salona",
+        "Personalizirane WhatsApp poruke",
+        "Napredna statistika poslovanja",
+        "Prioritetna korisnička podrška",
+      ],
+    ],
             ].map(([name, price, desc, items]) => (
               <article className={name === "Pro" ? "pro" : ""} key={name}>
                 <h3>{name}</h3>
@@ -240,7 +246,7 @@ function App() {
               <br />
               Više vremena za klijente.
             </h2>
-            <p>Javite nam se na Instagramu i upoznajte Reservix.</p>
+            <p>Javite nam se na WhatsAppu ili Instagramu i upoznajte Reservix.</p>
           </div>
           <CTA>Kontaktirajte nas</CTA>
         </section>

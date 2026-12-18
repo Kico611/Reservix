@@ -101,9 +101,11 @@ const cancelReservation = async (salonId, rezervirao, odTime, doTime, datum, man
       return true;
     }
 
-    const response = await fetch("http://123.45.67.89:8000/cancel_reservation/", {
+    const response = await fetch("/cancel_reservation/", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json",
+      "X-Salon-Grupa": salon?.grupa
+       },
       body: JSON.stringify({ salonId, rezervirao, od: odTime, do: doTime, datum: datumString }),
     });
 

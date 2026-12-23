@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, date
 
 def termin_u_pauzi(poc, trajanje_min, pauze):
     # ... (vaš kod ostaje isti)
@@ -67,3 +67,75 @@ def generiraj_slobodne_termini(pocetak, kraj, zauzeti, trajanje, pauze=None, dat
             break
 
     return slobodni
+
+class AvailabilityService:
+
+    def __init__(
+        self,
+        schedule_repository,
+        salon_repository
+    ):
+        self.schedule_repository = schedule_repository
+        self.salon_repository = salon_repository
+
+    def get_appointments(self, salon_id, service_id=None):
+
+        appointments = []
+
+        try:
+            usluge = {
+                u["id"]: u
+                for u in self.salon_repository.get_salon_services(
+                    salon_id
+                )
+            }
+
+            trajanje = usluge.get(
+                service_id, {}
+            ).get("trajanje", 30)
+
+            today = date.today()
+
+            raspored = self.schedule_repository.get_schedule(
+                salon_id
+            )
+
+            for data in raspored:
+
+                datum_str = data["datum"]
+
+                try:
+                    datum_obj = datetime.strptime(
+                        datum_str, "%Y-%m-%d"
+                    ).date()
+
+                except ValueError:
+                    continue
+
+                if datum_obj < today:
+                    continue
+
+                pocetak = data.get("pocetak_rada", "09:00")
+                kraj = data.get("kraj_rada", "17:00")
+                zauzeti = data.get("zauzeti_termini", [])
+                pauze = data.get("pauze", [])
+
+                slobodni = generiraj_slobodne_termini(
+                    pocetak,
+                    kraj,
+                    zauzeti,
+                    trajanje,
+                    pauze=pauze,
+                    datum=datum_obj
+                )
+
+                if slobodni:
+                    appointments.append({
+                        "datum": datum_str,
+                        "termini": slobodni
+                    })
+
+        except Exception as e:
+            print(f"[ERROR] get_appointments: {e}")
+
+        return appointments

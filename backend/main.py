@@ -4,10 +4,12 @@ from datetime import datetime, timedelta, date
 from time import time
 from firebase_admin import credentials, firestore, initialize_app
 import json
-from repositories.salon_repository import SalonRepository
 from fastapi.middleware.cors import CORSMiddleware
+from repositories.salon_repository import SalonRepository
 from apscheduler.schedulers.background import BackgroundScheduler
-from services.availability_service import generiraj_slobodne_termini
+from repositories.schedule_repository import ScheduleRepository
+from repositories.schedule_repository import ScheduleRepository
+from services.availability_service import AvailabilityService, generiraj_slobodne_termini
 from messages.formatters import (
     broj_u_emoji,
     formatiraj_datum,
@@ -38,56 +40,15 @@ db = firestore.client()
 print("[INFO] Firebase i Firestore klijent inicijalizirani.") # ⬅️ PRINT
 
 salon_repository = SalonRepository(db)
+schedule_repository = ScheduleRepository(db)
+availability_service = AvailabilityService(
+    schedule_repository,
+    salon_repository
+)
 
 user_state = {}
 MY_WHATSAPP_NUMBER = get_my_whatsapp_number()
-# --------------------- POMOĆNE FUNKCIJE --------------------- #
 
-# --------------------- FIRESTORE FUNKCIJE (SVE SU SINKRONE) --------------------- #
-# Ne diramo ih jer se pozivaju preko await run_in_threadpool
-
-
-
-
-def get_appointments(salon_id, service_id=None):
-    print(f"[DB-SINK] Dohvaćanje slobodnih termina za salon: {salon_id}, usluga: {service_id}") # ⬅️ PRINT
-    appointments = []
-    try:
-        raspored_ref = db.collection("saloni").document(salon_id).collection("raspored")
-        usluge = {u['id']: u for u in salon_repository.get_salon_services(salon_id)} # OPREZ: rekursivni poziv Firebase funkciji
-        
-        today = date.today()
-
-        for datum_doc in raspored_ref.stream():
-            datum_str = datum_doc.id
-            try:
-                datum_obj = datetime.strptime(datum_str, "%Y-%m-%d").date()
-            except ValueError:
-                continue
-
-            if datum_obj < today:
-                continue
-
-            data = datum_doc.to_dict()
-            pocetak = data.get("pocetak_rada", "09:00")
-            kraj = data.get("kraj_rada", "17:00")
-            zauzeti = data.get("zauzeti_termini", [])
-            pauze = data.get("pauze", [])
-            trajanje = usluge.get(service_id, {}).get("trajanje", 30)
-
-            slobodni = generiraj_slobodne_termini(pocetak, kraj, zauzeti, trajanje, pauze=pauze,datum=datum_obj )
-            if slobodni:
-                appointments.append({"datum": datum_str, "termini": slobodni})
-        
-        print(f"[DB-SINK] Generirano {sum(len(a['termini']) for a in appointments)} slobodnih termina.") # ⬅️ PRINT
-
-    except Exception as e:
-        print(f"[ERROR] get_appointments: {e}")
-
-    return appointments
-
-# NOTE: Kod za book_appointment_in_firestore ostaje sinkron, ali ga
-# moramo pozvati preko await run_in_threadpool
 def book_appointment_in_firestore(salon_id, date_str, od, do, user_phone, usluga_id):
     print(f"[DB-SINK-TRANS] Pokušaj rezervacije termina {od}-{do} na {date_str} za {user_phone}") # ⬅️ PRINT
     db_ref = db.collection("saloni").document(salon_id)
@@ -309,7 +270,7 @@ async def handle_step_1(sender, salon_id):
     try:
         service_id = user_state[sender]["service_id"]
         print("[DB-ASYNC] Poziv run_in_threadpool za dohvaćanje termina.") # ⬅️ PRINT
-        termini = await run_in_threadpool(get_appointments, salon_id, service_id)
+        termini = await run_in_threadpool( availability_service.get_appointments, salon_id, service_id)
         if not termini:
             print(f"[HANDLER] {sender}: Nema slobodnih termina.")
             await posalji_tekst_poruku(

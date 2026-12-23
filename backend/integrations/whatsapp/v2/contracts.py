@@ -1,7 +1,8 @@
 from dataclasses import dataclass
 from typing import Protocol
 from uuid import UUID
-
+from datetime import datetime
+from typing import Literal
 
 @dataclass(frozen=True)
 class ChannelConfig:
@@ -71,3 +72,44 @@ class WhatsAppProvider(Protocol):
         section_title: str = "Dostupne opcije"
     ) -> SendResult:
         ...
+        
+@dataclass(frozen=True)
+class IncomingMessage:
+
+        channel_id: UUID
+        provider_message_id: str
+
+        sender: WhatsAppRecipient
+
+        message_type: Literal[
+            "text",
+            "button_reply",
+            "list_reply"
+        ]
+
+        timestamp: datetime
+
+        text: str | None = None
+        selected_option_id: str | None = None
+        selected_option_title: str | None = None
+
+        sender_name: str | None = None
+        quoted_message_id: str | None = None
+
+        @property
+        def is_interactive_reply(self) -> bool:
+
+            return self.message_type in {
+                "button_reply",
+                "list_reply"
+            }
+
+
+@dataclass(frozen=True)
+class ParsedWebhook:
+
+        provider_channel_id: str
+
+        messages: tuple[IncomingMessage, ...]
+
+        ignored_count: int = 0

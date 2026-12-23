@@ -4,6 +4,8 @@ from integrations.whatsapp.v2.contracts import (
     MessageOption,
     SendResult,
     WhatsAppProvider,
+    IncomingMessage,
+    ParsedWebhook,
 )
 
 from integrations.whatsapp.v2.credentials import (
@@ -18,6 +20,10 @@ from integrations.whatsapp.v2.gateway import (
     WhatsAppGateway
 )
 
+from integrations.whatsapp.v2.whapi_webhook_parser import (
+    WhapiWebhookParser
+)
+
 
 __all__ = [
     "ChannelConfig",
@@ -25,7 +31,10 @@ __all__ = [
     "MessageOption",
     "SendResult",
     "WhatsAppProvider",
+    "IncomingMessage",
+    "ParsedWebhook",
     "EnvironmentCredentialResolver",
     "WhatsAppProviderFactory",
-    "WhatsAppGateway"
+    "WhatsAppGateway",
+    "WhapiWebhookParser"
 ]

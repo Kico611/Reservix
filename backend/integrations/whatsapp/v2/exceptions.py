@@ -36,3 +36,9 @@ class MessageRejectedError(WhatsAppError):
 
 class MessageDeliveryUnknownError(WhatsAppError):
     """Provider acceptance or delivery could not be determined."""
+    
+class WebhookParseError(WhatsAppError):
+    """Webhook payload is invalid."""
+
+class WebhookChannelMismatchError(WebhookParseError):
+    """Webhook belongs to a different channel."""

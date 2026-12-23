@@ -14,7 +14,9 @@ from models.appointment import Appointment
 from models.conversation_session import ConversationSession
 from models.user import User
 from models.membership import Membership
-
+from models.processed_webhook_message import (
+    ProcessedWebhookMessage
+)
 
 __all__ = [
     "Tenant",
@@ -32,5 +34,6 @@ __all__ = [
     "Appointment",
     "ConversationSession",
     "User",
-    "Membership"
+    "Membership",
+    "ProcessedWebhookMessage"
 ]

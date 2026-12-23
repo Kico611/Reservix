@@ -39,9 +39,14 @@ from repositories.postgres.user_repository import (
     UserRepository
 )
 
+from repositories.postgres.processed_message_repository import (
+    ProcessedMessageRepository
+)
+
 
 __all__ = [
     "TenantRepository",
+    "ProcessedMessageRepository",
     "SalonRepository",
     "EmployeeRepository",
     "ServiceRepository",

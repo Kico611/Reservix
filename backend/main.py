@@ -24,6 +24,8 @@ from core.config import (
     FIREBASE_CREDENTIALS_PATH,
     get_my_whatsapp_number
 )
+from conversations.states import ConversationState
+from conversations.session_store import SessionStore
 
 app = FastAPI()
 
@@ -53,7 +55,7 @@ booking_service = BookingService(
     salon_repository
 )
 
-user_state = {}
+session_store = SessionStore(timeout=USER_TIMEOUT)
 MY_WHATSAPP_NUMBER = get_my_whatsapp_number()
 
 
@@ -108,23 +110,6 @@ def mark_reservation_cancelled(salon_id, rezervirao, od, do, datum):
         print(f"[ERROR] mark_reservation_cancelled: {e}")
         return False
 
-# Ovu funkciju morate pozvati preko await run_in_threadpool
-
-
-# ----------------- USER STATE ----------------- #
-
-def ocisti_zastarjela_stanja():
-    print("[DEBUG-STATE] Pokrećem čišćenje zastarjelih stanja.") # ⬅️ PRINT
-    global user_state
-    trenutno_vrijeme = time()
-    broj_prije = len(user_state)
-    user_state = {k:v for k,v in user_state.items() if trenutno_vrijeme - v.get("timestamp",0) <= USER_TIMEOUT}
-    broj_poslije = len(user_state)
-    if broj_prije != broj_poslije:
-        print(f"[DEBUG-STATE] Očišćeno {broj_prije - broj_poslije} stanja.") # ⬅️ PRINT
-
-# ----------------- HANDLE FUNCTIONS (SVE SADA ASYNC) ----------------- #
-
 async def handle_select_salon(sender):
     print(f"[HANDLER] {sender}: ulazak u handle_select_salon (step 0/1)") # ⬅️ PRINT
     print("[DB-ASYNC] Poziv run_in_threadpool za dohvaćanje salona.") # ⬅️ PRINT
@@ -136,8 +121,11 @@ async def handle_select_salon(sender):
     for i, s in enumerate(salons, 1):
         poruka += f"{broj_u_emoji(i)} {s.get('naziv', 'Salon')}\n"
         salon_map[i] = s["id"]
-    user_state[sender]["step"] = 1
-    user_state[sender]["salon_map"] = salon_map
+    session_store.set_state(
+    sender,
+    ConversationState.SELECT_SALON
+)
+    session_store.get_session(sender)["salon_map"] = salon_map
     print(f"[HANDLER] {sender}: Ažurirano stanje na step 1. Šaljem poruku odabira salona.") # ⬅️ PRINT
     await posalji_tekst_poruku(sender, poruka) # ⬅️ AWAIT
 
@@ -153,8 +141,8 @@ async def handle_select_service(sender, salon_id):
 
     if len(usluge) == 1:
         print(f"[HANDLER] {sender}: Samo 1 usluga ({usluge[0]['id']}). Preskačem odabir usluge.") # ⬅️ PRINT
-        user_state[sender]["service_id"] = usluge[0]['id']
-        user_state[sender]["step"] = 3
+        session_store.get_session(sender)["service_id"] = usluge[0]['id']
+        session_store.get_session(sender)["step"] = 3
         await handle_step_1(sender, salon_id) # ⬅️ AWAIT
         return
 
@@ -164,8 +152,8 @@ async def handle_select_service(sender, salon_id):
         poruka += f"{broj_u_emoji(i)} {u['naziv']} ({u['cijena']} KM)\n"
         service_map[i] = u['id']
 
-    user_state[sender]["step"] = 2.5
-    user_state[sender]["service_map"] = service_map
+    session_store.get_session(sender)["step"] = 2.5
+    session_store.get_session(sender)["service_map"] = service_map
     poruka += "\n↩️ Za povratak na prethodni korak pošaljite 0."
     print(f"[HANDLER] {sender}: Ažurirano stanje na step 2.5. Šaljem poruku odabira usluge.") # ⬅️ PRINT
     await posalji_tekst_poruku(sender, poruka) # ⬅️ AWAIT
@@ -174,7 +162,7 @@ async def handle_select_service(sender, salon_id):
 async def handle_step_1(sender, salon_id):
     print(f"[HANDLER] {sender}: ulazak u handle_step_1 (step 3/2) za salon: {salon_id}") # ⬅️ PRINT
     try:
-        service_id = user_state[sender]["service_id"]
+        service_id = session_store.get_session(sender)["service_id"]
         print("[DB-ASYNC] Poziv run_in_threadpool za dohvaćanje termina.") # ⬅️ PRINT
         termini = await run_in_threadpool( availability_service.get_appointments, salon_id, service_id)
         if not termini:
@@ -186,7 +174,7 @@ async def handle_step_1(sender, salon_id):
                  "💬 Za izbor drugog salona, pošaljite poruku: 'termin'.\n"
                  "✨ Hvala na strpljenju!"
             )
-            user_state[sender]["step"] = 0
+            session_store.get_session(sender)["step"] = 0
             return
         print(f"[DB-ASYNC] Dohvaćeno {len(termini)} dana sa terminima.")
         # OPREZ: Potreban await za firestore dokument get/to_dict
@@ -199,8 +187,8 @@ async def handle_step_1(sender, salon_id):
         salon_naziv = salon.get("naziv", "Salon") if salon else ""
         
         poruka, termin_map = formatiraj_listu_termina(sender, termini, salon_naziv)
-        user_state[sender]["step"] = 2
-        user_state[sender]["termin_map"] = termin_map
+        session_store.get_session(sender)["step"] = 2
+        session_store.get_session(sender)["termin_map"] = termin_map
         poruka += "\n↩️ Za povratak na prethodni korak pošaljite 0."
         print(f"[HANDLER] {sender}: Ažurirano stanje na step 2. Šaljem listu termina.") # ⬅️ PRINT
         await posalji_tekst_poruku(sender, poruka) # ⬅️ AWAIT
@@ -211,20 +199,20 @@ async def handle_step_1(sender, salon_id):
 async def handle_step_2(sender, incoming_msg, salon_id):
     print(f"[HANDLER] {sender}: ulazak u handle_step_2 (step 2) sa porukom: {incoming_msg}") # ⬅️ PRINT
     try:
-        if user_state[sender].get("processing"): 
+        if session_store.get_session(sender).get("processing"): 
             print("[HANDLER] Korisnik je već u obradi, ignoriram poruku.") # ⬅️ PRINT
             return
-        user_state[sender]["processing"] = True
+        session_store.get_session(sender)["processing"] = True
         izbor = int(incoming_msg)
-        termin_map = user_state[sender].get("termin_map", {})
+        termin_map = session_store.get_session(sender).get("termin_map", {})
         if izbor not in termin_map:
             print(f"[HANDLER] {sender}: Nevaljan broj termina: {izbor}") # ⬅️ PRINT
             await posalji_tekst_poruku(sender, "🔁 Molimo unesite obični broj(npr. 3 ili 4) koji se nalazi pored termina u emojiju.Niste poslali valjani broj termina. Molimo pokušajte ponovno.") # ⬅️ AWAIT
-            user_state[sender]["processing"] = False
+            session_store.get_session(sender)["processing"] = False
             return
             
         datum, od, do = termin_map[izbor]
-        service_id = user_state[sender]["service_id"]
+        service_id = session_store.get_session(sender)["service_id"]
         
         print(f"[DB-ASYNC] Poziv run_in_threadpool za book_appointment_in_firestore: {datum} {od}-{do}.") # ⬅️ PRINT
         # Poziv sinkrone funkcije u thread poolu
@@ -251,15 +239,15 @@ async def handle_step_2(sender, incoming_msg, salon_id):
             print(f"[HANDLER] {sender}: Rezervacija NEUSPJEŠNA (termin zauzet/greška).") # ⬅️ PRINT
             await posalji_tekst_poruku(sender, "⚠️ Termin više nije slobodan. Pokušajte drugi termin.") # ⬅️ AWAIT
             
-        user_state[sender]["step"] = 0
-        user_state[sender]["processing"] = False
+        session_store.get_session(sender)["step"] = 0
+        session_store.get_session(sender)["processing"] = False
     except ValueError:
         print(f"[HANDLER] {sender}: Greška: Nije broj.") # ⬅️ PRINT
         await posalji_tekst_poruku(sender, "🔁 Molimo unesite obični broj(npr. 3 ili 4) koji se nalazi pored termina u emojiju.Niste poslali valjani broj termina. Molimo pokušajte ponovno.") # ⬅️ AWAIT
-        user_state[sender]["processing"] = False
+        session_store.get_session(sender)["processing"] = False
     except Exception as e:
         print(f"[ERROR] handle_step_2: {e}") # ⬅️ PRINT
-        user_state[sender]["processing"] = False
+        session_store.get_session(sender)["processing"] = False
         await posalji_tekst_poruku(sender, "🔁 Pogreška. Molimo pokušajte ponovno.") # ⬅️ AWAIT
 
 # ----------------- CANCEL HANDLERS (SVE SADA ASYNC) ----------------- #
@@ -293,7 +281,7 @@ async def handle_cancel(sender):
             cancel_map[idx] = rez
 
         poruka += "↩️ Za povratak pošaljite 0."
-        user_state[sender].update({"step": "cancel_select", "cancel_map": cancel_map})
+        session_store.get_session(sender).update({"step": "cancel_select", "cancel_map": cancel_map})
         print(f"[HANDLER] {sender}: Ažurirano stanje na step cancel_select. Šaljem listu za otkazivanje.") # ⬅️ PRINT
         await posalji_tekst_poruku(sender, poruka) # ⬅️ AWAIT
 
@@ -306,7 +294,7 @@ async def handle_cancel_select(sender, incoming_msg):
     try:
         if incoming_msg == "0":
             print(f"[HANDLER] {sender}: Povratak na step 0.") # ⬅️ PRINT
-            user_state[sender]["step"] = 0
+            session_store.get_session(sender)["step"] = 0
             await handle_select_salon(sender) # ⬅️ AWAIT
             return
 
@@ -316,7 +304,7 @@ async def handle_cancel_select(sender, incoming_msg):
             return
 
         odabrani_broj = int(incoming_msg)
-        cancel_map = user_state[sender].get("cancel_map", {})
+        cancel_map = session_store.get_session(sender).get("cancel_map", {})
 
         if odabrani_broj not in cancel_map:
             print(f"[HANDLER] {sender}: Nevaljan broj rezervacije: {odabrani_broj}") # ⬅️ PRINT
@@ -352,8 +340,8 @@ async def handle_cancel_select(sender, incoming_msg):
             print(f"[HANDLER] {sender}: Otkazivanje NEUSPJEŠNO.") # ⬅️ PRINT
             await posalji_tekst_poruku(sender, "⚠️ Došlo je do greške pri otkazivanju termina.") # ⬅️ AWAIT
 
-        user_state[sender]["step"] = 0
-        user_state[sender].pop("cancel_map", None)
+        session_store.get_session(sender)["step"] = 0
+        session_store.get_session(sender).pop("cancel_map", None)
 
     except Exception as e:
         print(f"[ERROR] handle_cancel_select: {e}") # ⬅️ PRINT
@@ -364,16 +352,10 @@ async def handle_cancel_select(sender, incoming_msg):
 
 @app.post("/webhook/")
 async def webhook(request: Request):
-    print("\n--- WEBHOOK ULAZ ---") # ⬅️ PRINT
-    global user_state
     
     # Prva I/O operacija mora biti await
     data = await request.json() 
-    print("[DEBUG] Primljeni webhook podaci (skraćeno):", json.dumps(data, indent=2)[:500] + "...") # ⬅️ PRINT
-    
-    # ⚠️ Sinkrona funkcija koja se treba izvršiti u thread poolu
-    print("[DEBUG] Poziv run_in_threadpool za ocisti_zastarjela_stanja.") # ⬅️ PRINT
-    await run_in_threadpool(ocisti_zastarjela_stanja)
+    session_store.cleanup_expired()
     
     messages = data.get("messages", [])
     if messages:
@@ -398,14 +380,8 @@ async def webhook(request: Request):
         
     incoming_msg = incoming_msg.strip().lower() if incoming_msg else ""
     
-    if sender not in user_state: 
-        user_state[sender] = {"step": 0, "timestamp": time()}
-        print(f"[DEBUG] Inicijalizacija novog stanja za {sender}: step 0.") # ⬅️ PRINT
-    else: 
-        user_state[sender]["timestamp"] = time()
-    
-    print(f"[DEBUG] Trenutni step za {sender}: {user_state[sender].get('step', 0)}") # ⬅️ PRINT
-    step = user_state[sender].get("step", 0)
+    session_store.touch(sender)
+    step = session_store.get_state(sender)
 
     # ⚠️ Sinkrona funkcija koja se treba izvršiti u thread poolu
     print("[DB-ASYNC] Poziv run_in_threadpool za dohvaćanje salona za provjeru.") # ⬅️ PRINT
@@ -428,15 +404,15 @@ async def webhook(request: Request):
         return Response(content="", media_type="application/xml")
 
     # --- ODABIR SALONA ---
-    if step == 0 or incoming_msg == "termin": # Dodana "termin" za novi start
+    if step == ConversationState.IDLE or incoming_msg == "termin": # Dodana "termin" za novi start
         print(f"[DEBUG] Preusmjeravanje na handle_select_salon (step 0/termin).") # ⬅️ PRINT
         await handle_select_salon(sender) # ⬅️ AWAIT
         return Response(content="", media_type="application/xml")
 
-    if step == 1:
+    if step == ConversationState.SELECT_SALON:
         print(f"[DEBUG] Ulazak u odabir salona (step 1). Poruka: {incoming_msg}") # ⬅️ PRINT
         if incoming_msg == "0":
-            user_state[sender]["step"] = 0
+            session_store.get_session(sender)["step"] = ConversationState.IDLE
             print(f"[DEBUG] Povratak na step 0.") # ⬅️ PRINT
             await handle_select_salon(sender) # ⬅️ AWAIT
             return Response(content="", media_type="application/xml")
@@ -445,23 +421,23 @@ async def webhook(request: Request):
             await posalji_tekst_poruku(sender, "🔁 Mlimo unesite obični broj(npr. 1 ili 2) koji se nalazi u emojiju.") # ⬅️ AWAIT
             return Response(content="", media_type="application/xml")
         odabrani_broj = int(incoming_msg)
-        salon_map = user_state[sender].get("salon_map", {})
+        salon_map = session_store.get_session(sender).get("salon_map", {})
         if odabrani_broj not in salon_map:
             print(f"[DEBUG] Nevaljan broj salona.") # ⬅️ PRINT
             await posalji_tekst_poruku(sender, "🔁 Niste poslali valjani broj. Molimo pokušajte ponovno.") # ⬅️ AWAIT
             return Response(content="", media_type="application/xml")
         salon_id = salon_map[odabrani_broj]
-        user_state[sender]["salon_id"] = salon_id
+        session_store.get_session(sender)["salon_id"] = salon_id
         print(f"[DEBUG] Odabran salon: {salon_id}. Preusmjeravanje na odabir usluge.") # ⬅️ PRINT
         await handle_select_service(sender, salon_id) # ⬅️ AWAIT
         return Response(content="", media_type="application/xml")
 
     # --- ODABIR USLUGE ---
-    if step == 2.5:
-        print(f"[DEBUG] Ulazak u odabir usluge (step 2.5). Poruka: {incoming_msg}") # ⬅️ PRINT
+    if step == ConversationState.SELECT_SERVICE:
+        print(f"[DEBUG] Ulazak u odabir usluge (step {ConversationState.SELECT_SERVICE}). Poruka: {incoming_msg}") # ⬅️ PRINT
         if incoming_msg == "0":
-            user_state[sender]["step"] = 0
-            print(f"[DEBUG] Povratak na step 0.") # ⬅️ PRINT
+            session_store.get_session(sender)["step"] = ConversationState.IDLE
+            print(f"[DEBUG] Povratak na step {ConversationState.IDLE}.") # ⬅️ PRINT
             await handle_select_salon(sender) # ⬅️ AWAIT
             return Response(content="", media_type="application/xml")
         if not incoming_msg.isdigit():
@@ -469,34 +445,34 @@ async def webhook(request: Request):
             await posalji_tekst_poruku(sender, "🔁 Molimo uneste obični broj(npr.1 ili 2) koji se nalazi u emojiju.\n↩️ Za povratak na prethodni korak pošaljite 0.") # ⬅️ AWAIT
             return Response(content="", media_type="application/xml")
         odabrani_broj = int(incoming_msg)
-        service_map = user_state[sender].get("service_map", {})
+        service_map = session_store.get_session(sender).get("service_map", {})
         if odabrani_broj not in service_map:
             print(f"[DEBUG] Nevaljan broj usluge.") # ⬅️ PRINT
             await posalji_tekst_poruku(sender, "🔁 Niste poslali valjani broj usluge. Molimo pokušajte ponovno.\n↩️ Za povratak na prethodni korak pošaljite 0.") # ⬅️ AWAIT
             return Response(content="", media_type="application/xml")
         service_id = service_map[odabrani_broj]
-        user_state[sender]["service_id"] = service_id
-        user_state[sender]["step"] = 3
+        session_store.get_session(sender)["service_id"] = service_id
+        session_store.get_session(sender)["step"] = ConversationState.SELECT_APPOINTMENT
         print(f"[DEBUG] Odabrana usluga: {service_id}. Preusmjeravanje na odabir termina.") # ⬅️ PRINT
-        await handle_step_1(sender, user_state[sender]["salon_id"]) # ⬅️ AWAIT
+        await handle_step_1(sender, session_store.get_session(sender)["salon_id"]) # ⬅️ AWAIT
         return Response(content="", media_type="application/xml")
 
     # --- ODABIR TERMINA ---
-    if step == 2:
-        print(f"[DEBUG] Ulazak u odabir termina (step 2). Poruka: {incoming_msg}") # ⬅️ PRINT
+    if step == ConversationState.SELECT_APPOINTMENT:
+        print(f"[DEBUG] Ulazak u odabir termina (step {ConversationState.SELECT_APPOINTMENT}). Poruka: {incoming_msg}") # ⬅️ PRINT
         if incoming_msg == "0":
-            salon_id = user_state[sender]["salon_id"]
+            salon_id = session_store.get_session(sender)["salon_id"]
             # ⚠️ Sinkrona funkcija koja se treba izvršiti u thread poolu
             print("[DB-ASYNC] Poziv run_in_threadpool za provjeru broja usluga za povratak.") # ⬅️ PRINT
             usluge = await run_in_threadpool(salon_repository.get_salon_services, salon_id)
 
             if len(usluge) == 1:
-                user_state[sender]["step"] = 0
-                print(f"[DEBUG] Povratak na step 0 (samo 1 usluga).") # ⬅️ PRINT
+                session_store.get_session(sender)["step"] = ConversationState.IDLE
+                print(f"[DEBUG] Povratak na step {ConversationState.IDLE} (samo 1 usluga).") # ⬅️ PRINT
                 await handle_select_salon(sender) # ⬅️ AWAIT
             else:
-                user_state[sender]["step"] = 2.5
-                print(f"[DEBUG] Povratak na step 2.5 (više usluga).") # ⬅️ PRINT
+                session_store.get_session(sender)["step"] = ConversationState.SELECT_SERVICE
+                print(f"[DEBUG] Povratak na step {ConversationState.SELECT_SERVICE} (više usluga).") # ⬅️ PRINT
                 await handle_select_service(sender, salon_id) # ⬅️ AWAIT
             return Response(content="", media_type="application/xml")
 
@@ -506,7 +482,7 @@ async def webhook(request: Request):
             return Response(content="", media_type="application/xml")
 
         print(f"[DEBUG] Preusmjeravanje na handle_step_2 za rezervaciju.") # ⬅️ PRINT
-        await handle_step_2(sender, incoming_msg, user_state[sender]["salon_id"]) # ⬅️ AWAIT
+        await handle_step_2(sender, incoming_msg, session_store.get_session(sender)["salon_id"]) # ⬅️ AWAIT
         return Response(content="", media_type="application/xml")
 
     print(f"[DEBUG] Kraj webhooka. Step: {step}. Nepodržano stanje/poruka.") # ⬅️ PRINT

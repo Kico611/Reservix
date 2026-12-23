@@ -24,7 +24,7 @@ class TestWhapiClient(unittest.IsolatedAsyncioTestCase):
 
         self.assertTrue(result)
         client.post.assert_awaited_once()
-
+    @patch.dict("os.environ", {"WHAPI_TOKEN": "test-token"})
     @patch("integrations.whatsapp.whapi_client.httpx.AsyncClient")
     async def test_failed_message(self, mock_client):
 
@@ -41,6 +41,7 @@ class TestWhapiClient(unittest.IsolatedAsyncioTestCase):
 
         self.assertFalse(result)
 
+    @patch.dict("os.environ", {"WHAPI_TOKEN": "test-token"})
     @patch("integrations.whatsapp.whapi_client.httpx.AsyncClient")
     async def test_invalid_phone_number(self, mock_client):
 

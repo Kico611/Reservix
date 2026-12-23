@@ -3,9 +3,7 @@ from fastapi.concurrency import run_in_threadpool
 from datetime import datetime, timedelta, date
 from time import time
 from firebase_admin import credentials, firestore, initialize_app
-from dotenv import load_dotenv
 import json
-import os
 from fastapi.middleware.cors import CORSMiddleware
 from apscheduler.schedulers.background import BackgroundScheduler
 from services.availability_service import generiraj_slobodne_termini
@@ -15,34 +13,31 @@ from messages.formatters import (
     formatiraj_listu_termina
 )
 from integrations.whatsapp.whapi_client import posalji_tekst_poruku
+from core.config import (
+    USER_TIMEOUT,
+    CORS_ORIGINS,
+    FIREBASE_CREDENTIALS_PATH,
+    get_my_whatsapp_number
+)
 
-load_dotenv()
 app = FastAPI()
-
-# Dodaj ovo za CORS
-origins = [
-    "http://localhost:3000",
-    "http://127.0.0.1:3000",
-]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=origins,
+    allow_origins=CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 # --------------------- FIREBASE INIT --------------------- #
-cred = credentials.Certificate("serviceAccountKey.json")
+cred = credentials.Certificate(str(FIREBASE_CREDENTIALS_PATH))
 initialize_app(cred)
 db = firestore.client()
 print("[INFO] Firebase i Firestore klijent inicijalizirani.") # ⬅️ PRINT
 
 user_state = {}
-WHAPI_TOKEN = os.getenv("WHAPI_TOKEN")
-USER_TIMEOUT = 600  # 10 minuta
-MY_WHATSAPP_NUMBER = "38763187088"
+MY_WHATSAPP_NUMBER = get_my_whatsapp_number()
 # --------------------- POMOĆNE FUNKCIJE --------------------- #
 
 # --------------------- FIRESTORE FUNKCIJE (SVE SU SINKRONE) --------------------- #

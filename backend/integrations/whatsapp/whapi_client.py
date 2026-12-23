@@ -1,9 +1,13 @@
-import os
+from core.config import (
+    get_whapi_token,
+    WHAPI_BASE_URL,
+    WHAPI_TIMEOUT
+)
 import json
 import httpx
 
 async def posalji_tekst_poruku(broj, poruka):
-    WHAPI_TOKEN = os.getenv("WHAPI_TOKEN")
+    WHAPI_TOKEN = get_whapi_token()
     print(f"[DEBUG-SEND] Pokušaj slanja poruke na {broj}. Sadržaj: {poruka[:50]}...") # ⬅️ PRINT
     try:
         broj_ispravan = ''.join(c for c in broj if c.isdigit() or c == '-')
@@ -19,11 +23,12 @@ async def posalji_tekst_poruku(broj, poruka):
         }
         
         # Koristi httpx.AsyncClient
-        async with httpx.AsyncClient(timeout=20.0) as client:
-            response = await client.post("https://gate.whapi.cloud/messages/text", 
-                                         content=payload.encode('utf-8'),
-                                         headers=headers)
-            
+        async with httpx.AsyncClient(timeout=WHAPI_TIMEOUT) as client:
+            response = await client.post(
+                    f"{WHAPI_BASE_URL}/messages/text",
+                    content=payload.encode("utf-8"),
+                    headers=headers
+                )    
             if response.status_code < 300:
                 print(f"[INFO-SEND] Poruka uspješno poslana. Status: {response.status_code}") # ⬅️ PRINT
                 return True

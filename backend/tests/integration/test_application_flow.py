@@ -18,7 +18,7 @@ class TestApplicationFlow(unittest.TestCase):
         db = MagicMock()
         scheduler = MagicMock()
         send_text = AsyncMock(return_value=True)
-        main_path = Path(__file__).resolve().parents[1] / "main.py"
+        main_path = Path(__file__).resolve().parents[2] / "main.py"
 
         # Never initialize a real Firebase app or send WhatsApp messages.
         with (

@@ -31,6 +31,14 @@ from repositories.postgres.appointment_repository import (
     AppointmentRepository
 )
 
+from repositories.postgres.session_repository import (
+    SessionRepository
+)
+
+from repositories.postgres.user_repository import (
+    UserRepository
+)
+
 
 __all__ = [
     "TenantRepository",
@@ -41,5 +49,7 @@ __all__ = [
     "ScheduleRepository",
     "ChannelRepository",
     "CustomerRepository",
-    "AppointmentRepository"
+    "AppointmentRepository",
+    "SessionRepository",
+    "UserRepository"
 ]

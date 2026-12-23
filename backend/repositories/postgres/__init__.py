@@ -23,6 +23,10 @@ from repositories.postgres.channel_repository import (
     ChannelRepository
 )
 
+from repositories.postgres.customer_repository import (
+    CustomerRepository
+)
+
 
 __all__ = [
     "TenantRepository",
@@ -31,5 +35,6 @@ __all__ = [
     "ServiceRepository",
     "EmployeeServiceOption",
     "ScheduleRepository",
-    "ChannelRepository"
+    "ChannelRepository",
+    "CustomerRepository"
 ]

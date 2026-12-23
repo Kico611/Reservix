@@ -3,6 +3,9 @@ from models.salon import Salon
 from models.employee import Employee
 from models.service import Service
 from models.employee_service import EmployeeService
+from models.working_hours import WorkingHours
+from models.schedule_override import ScheduleOverride
+from models.time_block import TimeBlock
 
 
 __all__ = [
@@ -10,5 +13,8 @@ __all__ = [
     "Salon",
     "Employee",
     "Service",
-    "EmployeeService"
+    "EmployeeService",
+    "WorkingHours",
+    "ScheduleOverride",
+    "TimeBlock"
 ]

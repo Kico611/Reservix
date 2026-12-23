@@ -98,7 +98,7 @@ class TestReservationsRouter(unittest.TestCase):
 
     def setUp(self):
 
-        self.cancel = MagicMock()
+        self.cancel = AsyncMock()
 
         app = FastAPI()
 
@@ -132,7 +132,7 @@ class TestReservationsRouter(unittest.TestCase):
             {"success": True}
         )
 
-        self.cancel.assert_called_once_with(
+        self.cancel.assert_awaited_once_with(
             "salon_1",
             "38762222222",
             "09:00",
@@ -168,7 +168,7 @@ class TestReservationsRouter(unittest.TestCase):
             }
         )
 
-        self.cancel.assert_not_called()
+        self.cancel.assert_not_awaited()
 
 
 if __name__ == "__main__":

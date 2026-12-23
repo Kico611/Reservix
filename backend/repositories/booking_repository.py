@@ -1,6 +1,9 @@
+import logging
 from datetime import datetime
 from time import time
 from firebase_admin import firestore
+
+logger = logging.getLogger(__name__)
 
 
 class BookingRepository:
@@ -22,7 +25,6 @@ class BookingRepository:
 
         @firestore.transactional
         def transaction_func(transaction):
-
             doc = raspored_ref.get(transaction=transaction)
 
             if not doc.exists:
@@ -52,11 +54,7 @@ class BookingRepository:
 
             transaction.update(
                 raspored_ref,
-                {
-                    "zauzeti_termini": firestore.ArrayUnion(
-                        [novi_termin]
-                    )
-                }
+                {"zauzeti_termini": firestore.ArrayUnion([novi_termin])}
             )
 
             termin_broj = str(int(time() * 1000000))
@@ -72,26 +70,22 @@ class BookingRepository:
             }
 
             rezerv_doc_ref = rezerv_ref.document(termin_broj)
-
             transaction.set(rezerv_doc_ref, rezerv_data)
 
             print(
                 f"[DB-SINK-TRANS] Uspješna rezervacija. "
                 f"Termin broj: {termin_broj}"
             )
-
             return True
 
         try:
             transaction = self.db.transaction()
             return transaction_func(transaction)
-
         except Exception as e:
             print(f"[ERROR] book_appointment: {e}")
             return False
 
     def get_user_reservations(self, sender, salon_id):
-
         print(
             f"[DB-SINK] Dohvaćanje rezervacija za korisnika: "
             f"{sender} u salonu {salon_id}"
@@ -107,19 +101,15 @@ class BookingRepository:
             )
 
             for doc in rezerv_ref.stream():
-
                 data = doc.to_dict()
 
                 if data.get("rezervirao") == sender:
-
                     datum_obj = datetime.strptime(
                         data["datum"], "%Y-%m-%d"
                     ).date()
-
                     od_time = datetime.strptime(
                         data["od"], "%H:%M"
                     ).time()
-
                     sada = datetime.now()
 
                     if (
@@ -135,18 +125,13 @@ class BookingRepository:
                 f"[DB-SINK] Pronađeno "
                 f"{len(rezervacije)} aktivnih rezervacija."
             )
-
         except Exception as e:
             print(f"[ERROR] get_user_reservations: {e}")
 
         return rezervacije
 
     def cancel_reservation_by_number(self, salon_id, termin_broj):
-
-        print(
-            f"[DB-SINK] Otkazivanje rezervacije broj: "
-            f"{termin_broj}"
-        )
+        print(f"[DB-SINK] Otkazivanje rezervacije broj: {termin_broj}")
 
         try:
             rezerv_ref = (
@@ -162,12 +147,10 @@ class BookingRepository:
                 return False
 
             data = rez_doc.to_dict()
-
             datum = data["datum"]
             od = data["od"]
             do = data["do"]
 
-            # Uklanjanje termina iz rasporeda
             raspored_ref = (
                 self.db.collection("saloni")
                 .document(salon_id)
@@ -178,10 +161,7 @@ class BookingRepository:
             rasp_doc = raspored_ref.get()
 
             if rasp_doc.exists:
-
-                zauzeti = rasp_doc.to_dict().get(
-                    "zauzeti_termini", []
-                )
+                zauzeti = rasp_doc.to_dict().get("zauzeti_termini", [])
 
                 novi_zauzeti = [
                     t for t in zauzeti
@@ -192,24 +172,71 @@ class BookingRepository:
                     )
                 ]
 
-                raspored_ref.update({
-                    "zauzeti_termini": novi_zauzeti
-                })
+                raspored_ref.update({"zauzeti_termini": novi_zauzeti})
+                print(f"[DB-SINK] Termin uklonjen iz rasporeda za {datum}.")
 
-                print(
-                    f"[DB-SINK] Termin uklonjen "
-                    f"iz rasporeda za {datum}."
-                )
-
-            # Brisanje rezervacije
             rezerv_ref.delete()
-
-            print(
-                f"[DB-SINK] Rezervacija {termin_broj} obrisana."
-            )
-
+            print(f"[DB-SINK] Rezervacija {termin_broj} obrisana.")
             return True
-
         except Exception as e:
             print(f"[ERROR] cancel_reservation_by_number: {e}")
             return False
+
+    def cancel_reservation_from_admin(
+        self, salon_id, rezervirao, od, do, datum
+    ):
+        salon_ref = self.db.collection("saloni").document(salon_id)
+        raspored_ref = salon_ref.collection("raspored").document(datum)
+        rezervacije_ref = salon_ref.collection("rezervacije")
+
+        @firestore.transactional
+        def transaction_func(transaction):
+            rasp_doc = raspored_ref.get(transaction=transaction)
+
+            if not rasp_doc.exists:
+                return None
+
+            zauzeti = rasp_doc.to_dict().get("zauzeti_termini", [])
+
+            def matches(termin):
+                return (
+                    termin.get("rezervirao") == rezervirao
+                    and termin.get("od") == od
+                    and termin.get("do") == do
+                )
+
+            matching_terms = [t for t in zauzeti if matches(t)]
+
+            if len(matching_terms) != 1:
+                return None
+
+            target = matching_terms[0]
+            matching_reservations = []
+
+            for doc in rezervacije_ref.stream(transaction=transaction):
+                data = doc.to_dict()
+
+                if data.get("datum") == datum and matches(data):
+                    matching_reservations.append(doc)
+
+            if len(matching_reservations) > 1:
+                return None
+
+            novi_zauzeti = [t for t in zauzeti if not matches(t)]
+
+            transaction.update(
+                raspored_ref,
+                {"zauzeti_termini": novi_zauzeti}
+            )
+
+            for doc in matching_reservations:
+                transaction.delete(doc.reference)
+
+            return target
+
+        try:
+            transaction = self.db.transaction()
+            return transaction_func(transaction)
+        except Exception:
+            logger.exception("Pogreška pri administracijskom otkazivanju.")
+            return None

@@ -1,10 +1,8 @@
 from fastapi import APIRouter
-from fastapi.concurrency import run_in_threadpool
 
 
-def create_reservations_router(
-    mark_reservation_cancelled
-):
+def create_reservations_router(cancel_from_admin):
+
     router = APIRouter(tags=["Reservations"])
 
     @router.post("/cancel_reservation/")
@@ -28,8 +26,7 @@ def create_reservations_router(
                 "error": "Nedostaju podaci"
             }
 
-        uspjeh = await run_in_threadpool(
-            mark_reservation_cancelled,
+        uspjeh = await cancel_from_admin(
             salon_id,
             rezervirao,
             od,
@@ -42,9 +39,7 @@ def create_reservations_router(
 
         return {
             "success": False,
-            "error": (
-                f"Nije moguće otkazati termin za {rezervirao}"
-            )
+            "error": f"Nije moguće otkazati termin za {rezervirao}"
         }
 
     return router

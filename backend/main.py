@@ -5,7 +5,6 @@ from time import time
 from firebase_admin import credentials, firestore, initialize_app
 from dotenv import load_dotenv
 import json
-import httpx
 import os
 from fastapi.middleware.cors import CORSMiddleware
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -15,6 +14,7 @@ from messages.formatters import (
     formatiraj_datum,
     formatiraj_listu_termina
 )
+from integrations.whatsapp.whapi_client import posalji_tekst_poruku
 
 load_dotenv()
 app = FastAPI()
@@ -44,40 +44,6 @@ WHAPI_TOKEN = os.getenv("WHAPI_TOKEN")
 USER_TIMEOUT = 600  # 10 minuta
 MY_WHATSAPP_NUMBER = "38763187088"
 # --------------------- POMOĆNE FUNKCIJE --------------------- #
-
-# 🌟 ASINKRONA VERZIJA posalji_tekst_poruku
-async def posalji_tekst_poruku(broj, poruka):
-    print(f"[DEBUG-SEND] Pokušaj slanja poruke na {broj}. Sadržaj: {poruka[:50]}...") # ⬅️ PRINT
-    try:
-        broj_ispravan = ''.join(c for c in broj if c.isdigit() or c == '-')
-        if not broj_ispravan: 
-            print("[ERROR] Broj je neispravan.") # ⬅️ PRINT
-            return False
-        broj_ispravan += "@s.whatsapp.net"
-        payload_dict = {"to": broj_ispravan, "body": poruka}
-        payload = json.dumps(payload_dict, ensure_ascii=False)
-        headers = {
-            "content-type": "application/json; charset=utf-8",
-            "authorization": f"Bearer {WHAPI_TOKEN}"
-        }
-        
-        # Koristi httpx.AsyncClient
-        async with httpx.AsyncClient(timeout=20.0) as client:
-            response = await client.post("https://gate.whapi.cloud/messages/text", 
-                                         content=payload.encode('utf-8'),
-                                         headers=headers)
-            
-            if response.status_code < 300:
-                print(f"[INFO-SEND] Poruka uspješno poslana. Status: {response.status_code}") # ⬅️ PRINT
-                return True
-            else:
-                print(f"[ERROR-SEND] Slanje poruke neuspješno. Status: {response.status_code}, Odgovor: {response.text}") # ⬅️ PRINT
-                return False
-                
-    except Exception as e:
-        print(f"[ERROR] posalji_tekst_poruku: {e}") # ⬅️ PRINT
-        return False
-
 
 # --------------------- FIRESTORE FUNKCIJE (SVE SU SINKRONE) --------------------- #
 # Ne diramo ih jer se pozivaju preko await run_in_threadpool

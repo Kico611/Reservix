@@ -12,6 +12,8 @@ from models.customer import Customer
 from models.customer_identity import CustomerIdentity
 from models.appointment import Appointment
 from models.conversation_session import ConversationSession
+from models.user import User
+from models.membership import Membership
 
 
 __all__ = [
@@ -28,5 +30,7 @@ __all__ = [
     "Customer",
     "CustomerIdentity",
     "Appointment",
-    "ConversationSession"
+    "ConversationSession",
+    "User",
+    "Membership"
 ]

@@ -1,0 +1,166 @@
+from dataclasses import dataclass
+from typing import Callable
+from uuid import UUID
+
+from sqlalchemy.orm import Session
+
+from integrations.whatsapp.v2.contracts import (
+    ChannelConfig,
+    IncomingMessage,
+)
+
+from integrations.whatsapp.v2.exceptions import (
+    ChannelUnavailableError,
+)
+
+from repositories.postgres import (
+    ChannelRepository,
+    ProcessedMessageRepository,
+)
+
+
+MessageHandler = Callable[
+    [Session, ChannelConfig, IncomingMessage],
+    None
+]
+
+
+@dataclass(frozen=True)
+class WebhookProcessingResult:
+
+    processed: int
+    duplicates: int
+
+
+class WebhookProcessor:
+
+    def __init__(
+        self,
+        *,
+        session_factory,
+        message_handler: MessageHandler
+    ):
+
+        self.session_factory = session_factory
+        self.message_handler = message_handler
+
+    @staticmethod
+    def _load_channel(
+        session: Session,
+        channel_id: UUID
+    ) -> ChannelConfig | None:
+
+        repository = ChannelRepository(session)
+
+        channel = repository.get_by_id(
+            channel_id
+        )
+
+        if channel is None:
+            return None
+
+        return ChannelConfig(
+            id=channel.id,
+            provider=channel.provider,
+            provider_channel_id=(
+                channel.provider_channel_id
+            ),
+            credential_ref=channel.credential_ref,
+            status=channel.status
+        )
+
+    def get_channel(
+        self,
+        channel_id: UUID
+    ) -> ChannelConfig | None:
+
+        with self.session_factory() as session:
+
+            return self._load_channel(
+                session,
+                channel_id
+            )
+
+    def process_message(
+        self,
+        *,
+        channel: ChannelConfig,
+        message: IncomingMessage
+    ) -> bool:
+
+        if message.channel_id != channel.id:
+
+            raise ValueError(
+                "Message belongs to another channel"
+            )
+
+        with self.session_factory.begin() as session:
+
+            current_channel = self._load_channel(
+                session,
+                channel.id
+            )
+
+            if (
+                current_channel is None
+                or current_channel.status != "active"
+                or current_channel.provider
+                != channel.provider
+                or current_channel.provider_channel_id
+                != channel.provider_channel_id
+            ):
+
+                raise ChannelUnavailableError(
+                    "WhatsApp channel is unavailable"
+                )
+
+            repository = ProcessedMessageRepository(
+                session
+            )
+
+            claimed = repository.claim(
+                channel.id,
+                message.provider_message_id
+            )
+
+            if not claimed:
+                return False
+
+            # Poslovna logika mora koristiti istu
+            # sesiju i ne smije samostalno commitati.
+            self.message_handler(
+                session,
+                current_channel,
+                message
+            )
+
+        # Commit je uspjesno zavrsen.
+        return True
+
+    def process_batch(
+        self,
+        *,
+        channel: ChannelConfig,
+        messages: tuple[IncomingMessage, ...]
+    ) -> WebhookProcessingResult:
+
+        processed = 0
+        duplicates = 0
+
+        for message in messages:
+
+            if self.process_message(
+                channel=channel,
+                message=message
+            ):
+
+                processed += 1
+
+            else:
+
+                duplicates += 1
+
+        return WebhookProcessingResult(
+            processed=processed,
+            duplicates=duplicates
+        )

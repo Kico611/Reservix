@@ -1,6 +1,10 @@
+import logging
+
 from fastapi.concurrency import run_in_threadpool
 
 from conversations.states import ConversationState
+
+logger = logging.getLogger(__name__)
 
 
 class ConversationEngine:
@@ -26,7 +30,7 @@ class ConversationEngine:
         self.session_store.touch(sender)
         step = self.session_store.get_state(sender)
 
-        print(f"[ENGINE] Trenutno stanje: {step.value}")
+        logger.debug("Trenutno stanje razgovora: %s", step.value)
 
         salons = await run_in_threadpool(
             self.salon_repository.get_all_salons

@@ -1,3 +1,5 @@
+import logging
+
 from fastapi.concurrency import run_in_threadpool
 
 from conversations.states import ConversationState
@@ -6,6 +8,8 @@ from messages.formatters import (
     formatiraj_datum,
     formatiraj_listu_termina,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class ConversationHandlers:
@@ -25,7 +29,7 @@ class ConversationHandlers:
         self.send_text = send_text
 
     async def show_salons(self, sender):
-        print(f"[HANDLER] {sender}: show_salons")
+        logger.debug("Prikaz salona.")
 
         salons = await run_in_threadpool(
             self.salon_repository.get_all_salons
@@ -44,7 +48,7 @@ class ConversationHandlers:
         await self.send_text(sender, poruka)
 
     async def show_services(self, sender, salon_id):
-        print(f"[HANDLER] {sender}: show_services za salon {salon_id}")
+        logger.debug("Prikaz usluga.")
 
         usluge = await run_in_threadpool(
             self.salon_repository.get_salon_services, salon_id
@@ -76,7 +80,7 @@ class ConversationHandlers:
         await self.send_text(sender, poruka)
 
     async def show_appointments(self, sender, salon_id):
-        print(f"[HANDLER] {sender}: show_appointments za salon {salon_id}")
+        logger.debug("Prikaz slobodnih termina.")
 
         try:
             service_id = self.session_store.get_session(sender)["service_id"]
@@ -113,23 +117,23 @@ class ConversationHandlers:
             await self.send_text(sender, poruka)
 
         except Exception as e:
-                print(f"[ERROR] show_appointments: {e}")
+            logger.error("Pogreška pri dohvaćanju termina: %s", type(e).__name__)
 
-                self.session_store.set_state(
-                    sender, ConversationState.IDLE
-                )
+            self.session_store.set_state(
+                sender, ConversationState.IDLE
+            )
 
-                await self.send_text(
-                    sender,
-                    "⚠️ Došlo je do greške. Molimo pokušajte ponovno."
-                )
+            await self.send_text(
+                sender,
+                "⚠️ Došlo je do greške. Molimo pokušajte ponovno."
+            )
 
     async def book_appointment(self, sender, incoming_msg, salon_id):
-        print(f"[HANDLER] {sender}: book_appointment")
+        logger.debug("Obrada rezervacije.")
 
         session = self.session_store.get_session(sender)
         if session.get("processing"):
-            print("[HANDLER] Korisnik je već u obradi, ignoriram poruku.")
+            logger.debug("Poruka je već u obradi.")
             return
 
         session["processing"] = True
@@ -181,14 +185,14 @@ class ConversationHandlers:
             await self.send_text(sender, invalid_message)
 
         except Exception as e:
-            print(f"[ERROR] book_appointment: {e}")
+            logger.error("Pogreška pri rezerviranju termina: %s", type(e).__name__)
             await self.send_text(sender, "🔁 Pogreška. Molimo pokušajte ponovno.")
 
         finally:
             session["processing"] = False
 
     async def show_reservations(self, sender):
-        print(f"[HANDLER] {sender}: show_reservations")
+        logger.debug("Prikaz rezervacija.")
 
         try:
             rezervacije = await run_in_threadpool(
@@ -227,14 +231,14 @@ class ConversationHandlers:
             await self.send_text(sender, poruka)
 
         except Exception as e:
-            print(f"[ERROR] show_reservations: {e}")
+            logger.error("Pogreška pri prikazu rezervacija: %s", type(e).__name__)
             await self.send_text(
                 sender,
                 "⚠️ Došlo je do greške pri prikazu rezervacija. Molimo pokušajte ponovno.",
             )
 
     async def cancel_reservation(self, sender, incoming_msg):
-        print(f"[HANDLER] {sender}: cancel_reservation")
+        logger.debug("Obrada otkazivanja.")
 
         try:
             if incoming_msg == "0":
@@ -287,5 +291,5 @@ class ConversationHandlers:
             self.session_store.get_session(sender).pop("cancel_map", None)
 
         except Exception as e:
-            print(f"[ERROR] cancel_reservation: {e}")
+            logger.error("Pogreška pri otkazivanju termina: %s", type(e).__name__)
             await self.send_text(sender, "⚠️ Pogreška. Molimo pokušajte ponovno.")

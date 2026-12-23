@@ -1,4 +1,6 @@
 from datetime import datetime
+import logging
+logger = logging.getLogger(__name__)
 
 def broj_u_emoji(broj):
     emoji_map = {'0':'0️⃣','1':'1️⃣','2':'2️⃣','3':'3️⃣','4':'4️⃣','5':'5️⃣','6':'6️⃣','7':'7️⃣','8':'8️⃣','9':'9️⃣'}
@@ -15,7 +17,7 @@ def formatiraj_datum(datum_str):
     return f"📌{dan_hr}, {dt.day}.{mjesec_hr}"
 
 def formatiraj_listu_termina(broj, termini, salon_naziv=""):
-    print(f"[DEBUG] Generiranje liste termina za {broj}, salon: {salon_naziv}") # ⬅️ PRINT
+    logger.debug("Generiranje liste slobodnih termina.")
     broj_ispravan = ''.join(c for c in broj if c.isdigit() or c == '-')
     if not broj_ispravan: return "", {}
     broj_ispravan += "@s.whatsapp.net"

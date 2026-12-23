@@ -1,3 +1,8 @@
+import logging
+
+logger = logging.getLogger(__name__)
+
+
 class SalonRepository:
 
     def __init__(self, db):
@@ -35,7 +40,10 @@ class SalonRepository:
             ]
 
         except Exception as e:
-            print(f"[ERROR] get_salon_services: {e}")
+            logger.error(
+                "Pogreška pri dohvaćanju usluga: %s",
+                type(e).__name__
+            )
             return []
 
     def get_service_name(self, salon_id, service_id):

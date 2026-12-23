@@ -1,7 +1,10 @@
+import logging
 from datetime import datetime, timedelta, date
 
+logger = logging.getLogger(__name__)
+
+
 def termin_u_pauzi(poc, trajanje_min, pauze):
-    # ... (vaš kod ostaje isti)
     kraj = poc + timedelta(minutes=trajanje_min)
     for p in pauze:
         p_od = datetime.strptime(p["od"], "%H:%M")
@@ -11,10 +14,8 @@ def termin_u_pauzi(poc, trajanje_min, pauze):
             return True
     return False
 
-def generiraj_slobodne_termini(pocetak, kraj, zauzeti, trajanje, pauze=None, datum=None):
-    # ... (vaš kod ostaje isti)
-    from datetime import datetime, timedelta
 
+def generiraj_slobodne_termini(pocetak, kraj, zauzeti, trajanje, pauze=None, datum=None):
     slobodni = []
     sada = datetime.now()
     if datum is None:
@@ -26,10 +27,9 @@ def generiraj_slobodne_termini(pocetak, kraj, zauzeti, trajanje, pauze=None, dat
     i = 0
 
     while poc + timedelta(minutes=trajanje) <= kraj_dt:
-
         termin_dt = datetime.combine(datum, poc.time())
 
-        # --- NOVO: preskakanje termina koji su preblizu sada samo za današnji dan ---
+        # Preskakanje termina koji su preblizu sada samo za današnji dan
         if datum == sada.date() and termin_dt < sada + timedelta(hours=1):
             poc += timedelta(minutes=trajanje)
             continue
@@ -67,6 +67,7 @@ def generiraj_slobodne_termini(pocetak, kraj, zauzeti, trajanje, pauze=None, dat
             break
 
     return slobodni
+
 
 class AvailabilityService:
 
@@ -136,6 +137,9 @@ class AvailabilityService:
                     })
 
         except Exception as e:
-            print(f"[ERROR] get_appointments: {e}")
+            logger.error(
+                "Pogreška pri izračunu dostupnih termina: %s",
+                type(e).__name__
+            )
 
         return appointments

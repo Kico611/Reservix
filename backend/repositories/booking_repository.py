@@ -14,10 +14,7 @@ class BookingRepository:
     def book_appointment(
         self, salon_id, date_str, od, do, user_phone, usluga_id
     ):
-        print(
-            f"[DB-SINK-TRANS] Pokušaj rezervacije termina "
-            f"{od}-{do} na {date_str} za {user_phone}"
-        )
+        logger.debug("Pokušaj rezerviranja termina.")
 
         db_ref = self.db.collection("saloni").document(salon_id)
         raspored_ref = db_ref.collection("raspored").document(date_str)
@@ -28,7 +25,7 @@ class BookingRepository:
             doc = raspored_ref.get(transaction=transaction)
 
             if not doc.exists:
-                print("[DB-SINK-TRANS] Raspored za datum ne postoji.")
+                logger.warning("Raspored za datum ne postoji.")
                 return False
 
             data = doc.to_dict()
@@ -42,7 +39,7 @@ class BookingRepository:
                 z_do = datetime.strptime(z["do"], "%H:%M").time()
 
                 if not (do_dt <= z_od or od_dt >= z_do):
-                    print("[DB-SINK-TRANS] Preklapanje termina.")
+                    logger.info("Rezervacija odbijena zbog preklapanja termina.")
                     return False
 
             novi_termin = {
@@ -71,25 +68,22 @@ class BookingRepository:
 
             rezerv_doc_ref = rezerv_ref.document(termin_broj)
             transaction.set(rezerv_doc_ref, rezerv_data)
-
-            print(
-                f"[DB-SINK-TRANS] Uspješna rezervacija. "
-                f"Termin broj: {termin_broj}"
-            )
             return True
 
         try:
             transaction = self.db.transaction()
-            return transaction_func(transaction)
+            result = transaction_func(transaction)
+
+            if result:
+                logger.info("Rezervacija uspješno kreirana.")
+
+            return result
         except Exception as e:
-            print(f"[ERROR] book_appointment: {e}")
+            logger.error("Pogreška pri rezerviranju: %s", type(e).__name__)
             return False
 
     def get_user_reservations(self, sender, salon_id):
-        print(
-            f"[DB-SINK] Dohvaćanje rezervacija za korisnika: "
-            f"{sender} u salonu {salon_id}"
-        )
+        logger.debug("Dohvaćanje aktivnih rezervacija.")
 
         rezervacije = []
 
@@ -121,17 +115,18 @@ class BookingRepository:
                     ):
                         rezervacije.append(data)
 
-            print(
-                f"[DB-SINK] Pronađeno "
-                f"{len(rezervacije)} aktivnih rezervacija."
+            logger.debug(
+                "Pronađeno aktivnih rezervacija: %s", len(rezervacije)
             )
         except Exception as e:
-            print(f"[ERROR] get_user_reservations: {e}")
+            logger.error(
+                "Pogreška pri dohvaćanju rezervacija: %s", type(e).__name__
+            )
 
         return rezervacije
 
     def cancel_reservation_by_number(self, salon_id, termin_broj):
-        print(f"[DB-SINK] Otkazivanje rezervacije broj: {termin_broj}")
+        logger.debug("Pokrenuto korisničko otkazivanje rezervacije.")
 
         try:
             rezerv_ref = (
@@ -173,18 +168,22 @@ class BookingRepository:
                 ]
 
                 raspored_ref.update({"zauzeti_termini": novi_zauzeti})
-                print(f"[DB-SINK] Termin uklonjen iz rasporeda za {datum}.")
+                logger.debug("Termin uklonjen iz rasporeda.")
 
             rezerv_ref.delete()
-            print(f"[DB-SINK] Rezervacija {termin_broj} obrisana.")
+            logger.info("Rezervacija uspješno otkazana.")
             return True
         except Exception as e:
-            print(f"[ERROR] cancel_reservation_by_number: {e}")
+            logger.error(
+                "Pogreška pri korisničkom otkazivanju: %s", type(e).__name__
+            )
             return False
 
     def cancel_reservation_from_admin(
         self, salon_id, rezervirao, od, do, datum
     ):
+        logger.debug("Pokrenuto administracijsko otkazivanje rezervacije.")
+
         salon_ref = self.db.collection("saloni").document(salon_id)
         raspored_ref = salon_ref.collection("raspored").document(datum)
         rezervacije_ref = salon_ref.collection("rezervacije")
@@ -236,7 +235,14 @@ class BookingRepository:
 
         try:
             transaction = self.db.transaction()
-            return transaction_func(transaction)
-        except Exception:
-            logger.exception("Pogreška pri administracijskom otkazivanju.")
+            result = transaction_func(transaction)
+
+            if result is not None:
+                logger.info("Rezervacija uspješno otkazana preko admin sučelja.")
+
+            return result
+        except Exception as e:
+            logger.error(
+                "Pogreška pri administracijskom otkazivanju: %s", type(e).__name__
+            )
             return None

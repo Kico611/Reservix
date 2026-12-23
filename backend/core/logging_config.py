@@ -13,3 +13,7 @@ def setup_logging(level="INFO"):
         ),
         datefmt="%Y-%m-%d %H:%M:%S"
     )
+
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
+    logging.getLogger("apscheduler").setLevel(logging.WARNING)

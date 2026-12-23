@@ -1,41 +1,79 @@
+import logging
+import json
+import httpx
+
 from core.config import (
     get_whapi_token,
     WHAPI_BASE_URL,
     WHAPI_TIMEOUT
 )
-import json
-import httpx
+
+logger = logging.getLogger(__name__)
+
 
 async def posalji_tekst_poruku(broj, poruka):
-    WHAPI_TOKEN = get_whapi_token()
-    print(f"[DEBUG-SEND] Pokušaj slanja poruke na {broj}. Sadržaj: {poruka[:50]}...") # ⬅️ PRINT
+
+    logger.debug("Pokrenuto slanje WhatsApp poruke.")
+
     try:
-        broj_ispravan = ''.join(c for c in broj if c.isdigit() or c == '-')
-        if not broj_ispravan: 
-            print("[ERROR] Broj je neispravan.") # ⬅️ PRINT
+        whapi_token = get_whapi_token()
+
+        broj_ispravan = "".join(
+            c for c in broj if c.isdigit() or c == "-"
+        )
+
+        if not broj_ispravan:
+            logger.warning("Neispravan broj primatelja.")
             return False
+
         broj_ispravan += "@s.whatsapp.net"
-        payload_dict = {"to": broj_ispravan, "body": poruka}
-        payload = json.dumps(payload_dict, ensure_ascii=False)
+
+        payload_dict = {
+            "to": broj_ispravan,
+            "body": poruka
+        }
+
+        payload = json.dumps(
+            payload_dict,
+            ensure_ascii=False
+        )
+
         headers = {
             "content-type": "application/json; charset=utf-8",
-            "authorization": f"Bearer {WHAPI_TOKEN}"
+            "authorization": f"Bearer {whapi_token}"
         }
-        
-        # Koristi httpx.AsyncClient
-        async with httpx.AsyncClient(timeout=WHAPI_TIMEOUT) as client:
+
+        async with httpx.AsyncClient(
+            timeout=WHAPI_TIMEOUT
+        ) as client:
+
             response = await client.post(
-                    f"{WHAPI_BASE_URL}/messages/text",
-                    content=payload.encode("utf-8"),
-                    headers=headers
-                )    
+                f"{WHAPI_BASE_URL}/messages/text",
+                content=payload.encode("utf-8"),
+                headers=headers
+            )
+
             if response.status_code < 300:
-                print(f"[INFO-SEND] Poruka uspješno poslana. Status: {response.status_code}") # ⬅️ PRINT
+
+                logger.info(
+                    "WhatsApp API prihvatio poruku. Status: %s",
+                    response.status_code
+                )
+
                 return True
-            else:
-                print(f"[ERROR-SEND] Slanje poruke neuspješno. Status: {response.status_code}, Odgovor: {response.text}") # ⬅️ PRINT
-                return False
-                
+
+            logger.warning(
+                "Slanje WhatsApp poruke neuspješno. Status: %s",
+                response.status_code
+            )
+
+            return False
+
     except Exception as e:
-        print(f"[ERROR] posalji_tekst_poruku: {e}") # ⬅️ PRINT
+
+        logger.error(
+            "Pogreška pri slanju WhatsApp poruke: %s",
+            type(e).__name__
+        )
+
         return False

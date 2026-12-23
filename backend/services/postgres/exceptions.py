@@ -20,3 +20,22 @@ class AppointmentNotFoundError(BookingError):
 
 class CancellationNotAllowedError(BookingError):
     """Appointment cannot be cancelled."""
+    
+class CustomerError(BookingError):
+    """Base exception for customer operations."""
+
+
+class CustomerNameRequiredError(CustomerError):
+    """Customer must provide a name before booking."""
+
+
+class InvalidCustomerIdentityError(CustomerError):
+    """Customer identity contains invalid data."""
+
+
+class CustomerIdentityConflictError(CustomerError):
+    """Customer identity requires manual reconciliation."""
+
+
+class CustomerChannelUnavailableError(CustomerError):
+    """Channel is not available for the selected salon."""

@@ -8,6 +8,11 @@ from services.postgres.booking_service import (
     BookingResult,
 )
 
+from services.postgres.customer_service import (
+    CustomerService,
+    CustomerProfile,
+)
+
 from services.postgres.exceptions import (
     BookingError,
     InvalidBookingError,
@@ -15,6 +20,11 @@ from services.postgres.exceptions import (
     BookingOfferChangedError,
     AppointmentNotFoundError,
     CancellationNotAllowedError,
+    CustomerError,
+    CustomerNameRequiredError,
+    InvalidCustomerIdentityError,
+    CustomerIdentityConflictError,
+    CustomerChannelUnavailableError,
 )
 
 
@@ -23,10 +33,17 @@ __all__ = [
     "AvailableSlot",
     "BookingService",
     "BookingResult",
+    "CustomerService",
+    "CustomerProfile",
     "BookingError",
     "InvalidBookingError",
     "SlotUnavailableError",
     "BookingOfferChangedError",
     "AppointmentNotFoundError",
-    "CancellationNotAllowedError"
+    "CancellationNotAllowedError",
+    "CustomerError",
+    "CustomerNameRequiredError",
+    "InvalidCustomerIdentityError",
+    "CustomerIdentityConflictError",
+    "CustomerChannelUnavailableError"
 ]

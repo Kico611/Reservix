@@ -27,6 +27,10 @@ from repositories.postgres.customer_repository import (
     CustomerRepository
 )
 
+from repositories.postgres.appointment_repository import (
+    AppointmentRepository
+)
+
 
 __all__ = [
     "TenantRepository",
@@ -36,5 +40,6 @@ __all__ = [
     "EmployeeServiceOption",
     "ScheduleRepository",
     "ChannelRepository",
-    "CustomerRepository"
+    "CustomerRepository",
+    "AppointmentRepository"
 ]

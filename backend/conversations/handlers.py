@@ -113,10 +113,16 @@ class ConversationHandlers:
             await self.send_text(sender, poruka)
 
         except Exception as e:
-            print(f"[ERROR] show_appointments: {e}")
-            await self.send_text(
-                sender, "⚠️ Došlo je do greške. Molimo pokušajte ponovno."
-            )
+                print(f"[ERROR] show_appointments: {e}")
+
+                self.session_store.set_state(
+                    sender, ConversationState.IDLE
+                )
+
+                await self.send_text(
+                    sender,
+                    "⚠️ Došlo je do greške. Molimo pokušajte ponovno."
+                )
 
     async def book_appointment(self, sender, incoming_msg, salon_id):
         print(f"[HANDLER] {sender}: book_appointment")

@@ -1,9 +1,6 @@
-from fastapi import FastAPI, Request, Response
-from fastapi.concurrency import run_in_threadpool
+from fastapi import FastAPI
 from datetime import datetime, timedelta, date
-from time import time
 from firebase_admin import credentials, firestore, initialize_app
-import json
 from conversations.engine import ConversationEngine
 from fastapi.middleware.cors import CORSMiddleware
 from conversations.handlers import ConversationHandlers
@@ -22,6 +19,8 @@ from core.config import (
     get_my_whatsapp_number
 )
 from conversations.session_store import SessionStore
+from api.webhook import create_webhook_router
+from api.reservations import create_reservations_router
 
 app = FastAPI()
 
@@ -50,12 +49,9 @@ booking_service = BookingService(
     booking_repository,
     salon_repository
 )
-conversation_engine = ConversationEngine(
-    session_store=session_store,
-    handlers=handlers,
-    salon_repository=salon_repository,
-    send_text=posalji_tekst_poruku
-)
+
+session_store = SessionStore(timeout=USER_TIMEOUT)
+
 handlers = ConversationHandlers(
     session_store=session_store,
     salon_repository=salon_repository,
@@ -63,8 +59,13 @@ handlers = ConversationHandlers(
     booking_service=booking_service,
     send_text=posalji_tekst_poruku
 )
+conversation_engine = ConversationEngine(
+    session_store=session_store,
+    handlers=handlers,
+    salon_repository=salon_repository,
+    send_text=posalji_tekst_poruku
+)
 
-session_store = SessionStore(timeout=USER_TIMEOUT)
 MY_WHATSAPP_NUMBER = get_my_whatsapp_number()
 
 
@@ -118,86 +119,19 @@ def mark_reservation_cancelled(salon_id, rezervirao, od, do, datum):
     except Exception as e:
         print(f"[ERROR] mark_reservation_cancelled: {e}")
         return False
-
-# ----------------- WEBHOOK ----------------- #
-@app.post("/webhook/")
-async def webhook(request: Request):
-
-    data = await request.json()
-
-    messages = data.get("messages", [])
-
-    if messages:
-
-        prva_poruka = messages[0]
-
-        sender = prva_poruka.get("from", "").strip()
-
-        incoming_msg = prva_poruka.get(
-            "text", {}
-        ).get("body", "")
-
-    else:
-
-        sender = (
-            data.get("From") or data.get("from") or ""
-        ).strip()
-
-        incoming_msg = (
-            data.get("Body") or data.get("body") or ""
-        )
-
-    def normalize_number(broj):
-        return "".join(c for c in broj if c.isdigit())
-
-    if not sender:
-        return Response(
-            content="",
-            media_type="application/xml"
-        )
-
-    if normalize_number(sender) == normalize_number(
+    
+app.include_router(
+    create_webhook_router(
+        conversation_engine,
         MY_WHATSAPP_NUMBER
-    ):
-        return Response(
-            content="",
-            media_type="application/xml"
-        )
-
-    await conversation_engine.process_message(
-        sender, incoming_msg
     )
+)
 
-    return Response(
-        content="",
-        media_type="application/xml"
+app.include_router(
+    create_reservations_router(
+        mark_reservation_cancelled
     )
-
-@app.post("/cancel_reservation/")
-async def cancel_reservation_frontend(payload: dict):
-    print("\n--- FRONTEND CANCEL ULAZ ---") # ⬅️ PRINT
-    salon_id = payload.get("salonId")
-    rezervirao = payload.get("rezervirao")
-    od = payload.get("od")
-    do = payload.get("do")
-    datum = payload.get("datum")
-
-    print(f"[DEBUG] Podaci za otkazivanje: Salon:{salon_id}, Rezervirao:{rezervirao}, Datum:{datum}") # ⬅️ PRINT
-
-    if not all([salon_id, rezervirao, od, do, datum]):
-        print("[ERROR] Nedostaju podaci za otkazivanje.") # ⬅️ PRINT
-        return {"success": False, "error": "Nedostaju podaci"}
-
-    # ⚠️ Sinkrona funkcija koja se treba izvršiti u thread poolu
-    print("[DB-ASYNC] Poziv run_in_threadpool za mark_reservation_cancelled.") # ⬅️ PRINT
-    uspjeh = await run_in_threadpool(mark_reservation_cancelled, salon_id, rezervirao, od, do, datum)
-
-    if uspjeh:
-        print("[DEBUG] Frontend otkazivanje USPJEŠNO.") # ⬅️ PRINT
-        return {"success": True}
-    else:
-        print("[DEBUG] Frontend otkazivanje NEUSPJEŠNO.") # ⬅️ PRINT
-        return {"success": False, "error": f"Nije moguće otkazati termin za {rezervirao}"}
+)
 
 # Ova funkcija ostaje sinkrona jer se poziva iz BackgroundScheduler-a
 def ocisti_istekle_rasporede_i_rezervacije():

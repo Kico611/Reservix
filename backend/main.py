@@ -5,6 +5,7 @@ from time import time
 from firebase_admin import credentials, firestore, initialize_app
 import json
 from fastapi.middleware.cors import CORSMiddleware
+from repositories.booking_repository import BookingRepository
 from repositories.salon_repository import SalonRepository
 from apscheduler.schedulers.background import BackgroundScheduler
 from repositories.schedule_repository import ScheduleRepository
@@ -45,86 +46,11 @@ availability_service = AvailabilityService(
     schedule_repository,
     salon_repository
 )
+booking_repository = BookingRepository(db)
 
 user_state = {}
 MY_WHATSAPP_NUMBER = get_my_whatsapp_number()
 
-def book_appointment_in_firestore(salon_id, date_str, od, do, user_phone, usluga_id):
-    print(f"[DB-SINK-TRANS] Pokušaj rezervacije termina {od}-{do} na {date_str} za {user_phone}") # ⬅️ PRINT
-    db_ref = db.collection("saloni").document(salon_id)
-    raspored_ref = db_ref.collection("raspored").document(date_str)
-    rezerv_ref = db_ref.collection("rezervacije")
-
-    @firestore.transactional
-    def transaction_func(transaction):
-        doc = raspored_ref.get(transaction=transaction)
-        if not doc.exists:
-            print("[DB-SINK-TRANS] Raspored za datum ne postoji.") # ⬅️ PRINT
-            return False
-
-        data = doc.to_dict()
-        zauzeti = data.get("zauzeti_termini", [])
-
-        od_dt = datetime.strptime(od, "%H:%M").time()
-        do_dt = datetime.strptime(do, "%H:%M").time()
-
-        for z in zauzeti:
-            z_od = datetime.strptime(z["od"], "%H:%M").time()
-            z_do = datetime.strptime(z["do"], "%H:%M").time()
-            if not (do_dt <= z_od or od_dt >= z_do):
-                print("[DB-SINK-TRANS] Preklapanje termina unutar transakcije. Rezervacija neuspješna.") # ⬅️ PRINT
-                return False
-
-        novi_termin = {
-            "od": od,
-            "do": do,
-            "rezervirao": user_phone,
-            "usluga_id": usluga_id,
-        }
-        transaction.update(raspored_ref, {
-            "zauzeti_termini": firestore.ArrayUnion([novi_termin])
-        })
-
-        termin_broj = str(int(time() * 1000000))
-        rezerv_data = {
-            "datum": date_str,
-            "od": od,
-            "do": do,
-            "rezervirao": user_phone,
-            "usluga_id": usluga_id,
-            "termin_broj": termin_broj,
-            "vrijeme_rezervacije": datetime.utcnow().isoformat()
-        }
-        rezerv_doc_ref = rezerv_ref.document(termin_broj)
-        transaction.set(rezerv_doc_ref, rezerv_data)
-        print(f"[DB-SINK-TRANS] Uspješna rezervacija. Termin broj: {termin_broj}") # ⬅️ PRINT
-        return True
-
-    try:
-        transaction = db.transaction()
-        return transaction_func(transaction)
-    except Exception as e:
-        print(f"[ERROR] book_appointment_in_firestore (transaction): {e}") # ⬅️ PRINT
-        return False
-    
-def get_user_reservations(sender, salon_id):
-    print(f"[DB-SINK] Dohvaćanje rezervacija za korisnika: {sender} u salonu {salon_id}") # ⬅️ PRINT
-    rezervacije = []
-    try:
-        rezerv_ref = db.collection("saloni").document(salon_id).collection("rezervacije")
-        for doc in rezerv_ref.stream():
-            data = doc.to_dict()
-            if data.get("rezervirao") == sender:
-                # Provjeri je li datum u budućnosti ili je danas a termin još nije prošao
-                datum_obj = datetime.strptime(data["datum"], "%Y-%m-%d").date()
-                od_time = datetime.strptime(data["od"], "%H:%M").time()
-                sada = datetime.now()
-                if datum_obj > sada.date() or (datum_obj == sada.date() and od_time > sada.time()):
-                    rezervacije.append(data)
-        print(f"[DB-SINK] Pronađeno {len(rezervacije)} aktivnih rezervacija.") # ⬅️ PRINT
-    except Exception as e:
-        print(f"[ERROR] get_user_reservations_by_number: {e}")
-    return rezervacije
 
 # Ovu funkciju morate pozvati preko await run_in_threadpool
 def mark_reservation_cancelled(salon_id, rezervirao, od, do, datum):
@@ -178,31 +104,6 @@ def mark_reservation_cancelled(salon_id, rezervirao, od, do, datum):
         return False
 
 # Ovu funkciju morate pozvati preko await run_in_threadpool
-def cancel_reservation_by_number(salon_id, termin_broj):
-    print(f"[DB-SINK] Otkazivanje rezervacije broj: {termin_broj}") # ⬅️ PRINT
-    try:
-        rezerv_ref = db.collection("saloni").document(salon_id).collection("rezervacije").document(str(termin_broj))
-        rez_doc = rezerv_ref.get()
-        if not rez_doc.exists: return False
-        data = rez_doc.to_dict()
-        datum, od, do = data["datum"], data["od"], data["do"]
-
-        # 1. Izbriši iz rasporeda
-        raspored_ref = db.collection("saloni").document(salon_id).collection("raspored").document(datum)
-        rasp_doc = raspored_ref.get()
-        if rasp_doc.exists:
-            zauzeti = rasp_doc.to_dict().get("zauzeti_termini", [])
-            novi_zauzeti = [t for t in zauzeti if not (t["od"]==od and t["do"]==do and t["rezervirao"]==data["rezervirao"])]
-            raspored_ref.update({"zauzeti_termini": novi_zauzeti})
-            print(f"[DB-SINK] Termin uklonjen iz rasporeda za {datum}.") # ⬅️ PRINT
-
-        # 2. Izbriši iz rezervacije
-        rezerv_ref.delete()
-        print(f"[DB-SINK] Rezervacija {termin_broj} obrisana.") # ⬅️ PRINT
-        return True
-    except Exception as e:
-        print(f"[ERROR] cancel_reservation_by_number: {e}")
-        return False
 
 
 # ----------------- USER STATE ----------------- #
@@ -322,7 +223,7 @@ async def handle_step_2(sender, incoming_msg, salon_id):
         
         print(f"[DB-ASYNC] Poziv run_in_threadpool za book_appointment_in_firestore: {datum} {od}-{do}.") # ⬅️ PRINT
         # Poziv sinkrone funkcije u thread poolu
-        uspjeh = await run_in_threadpool(book_appointment_in_firestore, salon_id, datum, od, do, sender, service_id)
+        uspjeh = await run_in_threadpool(booking_repository.book_appointment, salon_id, datum, od, do, sender, service_id)
         
         if uspjeh:
             print(f"[HANDLER] {sender}: Rezervacija USPJEŠNA.") # ⬅️ PRINT
@@ -366,7 +267,7 @@ async def handle_cancel(sender):
             naziv_salona = salon.get("naziv", "Salon")
             # get_user_reservations poziva firestore unutra, pa ga treba u run_in_threadpool
             print(f"[DB-ASYNC] Poziv run_in_threadpool za dohvaćanje rezervacija za {sender} u salonu {salon_id}.") # ⬅️ PRINT
-            rez_salon = await run_in_threadpool(get_user_reservations, sender, salon_id)
+            rez_salon = await run_in_threadpool(booking_repository.get_user_reservations,sender, salon_id)
             for r in rez_salon:
                 rezervacije.append({
                     "salon_id": salon_id,
@@ -430,7 +331,7 @@ async def handle_cancel_select(sender, incoming_msg):
         
         print(f"[DB-ASYNC] Poziv run_in_threadpool za cancel_reservation_by_number: {rez['termin_broj']}") # ⬅️ PRINT
         # Poziv sinkrone funkcije u thread poolu
-        uspjeh = await run_in_threadpool(cancel_reservation_by_number, salon_id, rez["termin_broj"])
+        uspjeh = await run_in_threadpool(booking_repository.cancel_reservation_by_number, salon_id, rez["termin_broj"])
 
         if uspjeh:
             print(f"[HANDLER] {sender}: Otkazivanje USPJEŠNO.") # ⬅️ PRINT

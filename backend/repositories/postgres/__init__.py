@@ -15,11 +15,16 @@ from repositories.postgres.service_repository import (
     EmployeeServiceOption,
 )
 
+from repositories.postgres.schedule_repository import (
+    ScheduleRepository
+)
+
 
 __all__ = [
     "TenantRepository",
     "SalonRepository",
     "EmployeeRepository",
     "ServiceRepository",
-    "EmployeeServiceOption"
+    "EmployeeServiceOption",
+    "ScheduleRepository"
 ]

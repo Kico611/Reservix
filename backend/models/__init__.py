@@ -6,6 +6,8 @@ from models.employee_service import EmployeeService
 from models.working_hours import WorkingHours
 from models.schedule_override import ScheduleOverride
 from models.time_block import TimeBlock
+from models.whatsapp_channel import WhatsAppChannel
+from models.salon_channel import SalonChannel
 
 
 __all__ = [
@@ -16,5 +18,7 @@ __all__ = [
     "EmployeeService",
     "WorkingHours",
     "ScheduleOverride",
-    "TimeBlock"
+    "TimeBlock",
+    "WhatsAppChannel",
+    "SalonChannel"
 ]

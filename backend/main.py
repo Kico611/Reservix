@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, date
 from time import time
 from firebase_admin import credentials, firestore, initialize_app
 import json
+from repositories.salon_repository import SalonRepository
 from fastapi.middleware.cors import CORSMiddleware
 from apscheduler.schedulers.background import BackgroundScheduler
 from services.availability_service import generiraj_slobodne_termini
@@ -36,6 +37,8 @@ initialize_app(cred)
 db = firestore.client()
 print("[INFO] Firebase i Firestore klijent inicijalizirani.") # ⬅️ PRINT
 
+salon_repository = SalonRepository(db)
+
 user_state = {}
 MY_WHATSAPP_NUMBER = get_my_whatsapp_number()
 # --------------------- POMOĆNE FUNKCIJE --------------------- #
@@ -43,16 +46,6 @@ MY_WHATSAPP_NUMBER = get_my_whatsapp_number()
 # --------------------- FIRESTORE FUNKCIJE (SVE SU SINKRONE) --------------------- #
 # Ne diramo ih jer se pozivaju preko await run_in_threadpool
 
-def get_salon_services(salon_id):
-    print(f"[DB-SINK] Dohvaćanje usluga za salon: {salon_id}") # ⬅️ PRINT
-    try:
-        services_ref = db.collection("saloni").document(salon_id).collection("usluge")
-        usluge = [{"id": doc.id, **doc.to_dict()} for doc in services_ref.stream()]
-        print(f"[DB-SINK] Pronađeno {len(usluge)} usluga.") # ⬅️ PRINT
-        return usluge
-    except Exception as e:
-        print(f"[ERROR] get_salon_services: {e}")
-        return []
 
 
 
@@ -61,7 +54,7 @@ def get_appointments(salon_id, service_id=None):
     appointments = []
     try:
         raspored_ref = db.collection("saloni").document(salon_id).collection("raspored")
-        usluge = {u['id']: u for u in get_salon_services(salon_id)} # OPREZ: rekursivni poziv Firebase funkciji
+        usluge = {u['id']: u for u in salon_repository.get_salon_services(salon_id)} # OPREZ: rekursivni poziv Firebase funkciji
         
         today = date.today()
 
@@ -202,10 +195,11 @@ def mark_reservation_cancelled(salon_id, rezervirao, od, do, datum):
         # Pošalji poruku korisniku (Ovo će se izvršiti SINKRONO unutar thread poola!)
         user_phone = target_term["rezervirao"]
         usluga_id = target_term.get("usluga_id", "")
-        usluga_naziv = get_service_name(salon_id, usluga_id)
-        salon_doc = db.collection("saloni").document(salon_id).get()
-        salon_naziv = salon_doc.to_dict().get("naziv", "Salon") if salon_doc.exists else "Salon"
-
+        usluga_naziv = salon_repository.get_service_name(salon_id, usluga_id)
+        salon = salon_repository.get_salon(salon_id)
+        salon_naziv = (salon.get("naziv", "Salon")
+                         if salon is not None
+                        else "Salon" )
         poruka = (
                     f"⚠️ Žao nam je, ali tvoj termin je otkazan.\n\n"
                     f"{formatiraj_datum(datum)}\n"
@@ -250,13 +244,6 @@ def cancel_reservation_by_number(salon_id, termin_broj):
         return False
 
 
-def get_service_name(salon_id, service_id):
-    # ... (vaš kod)
-    usluge = get_salon_services(salon_id)
-    for u in usluge:
-        if u['id'] == service_id: return u['naziv']
-    return "Usluga"
-
 # ----------------- USER STATE ----------------- #
 
 def ocisti_zastarjela_stanja():
@@ -274,15 +261,14 @@ def ocisti_zastarjela_stanja():
 async def handle_select_salon(sender):
     print(f"[HANDLER] {sender}: ulazak u handle_select_salon (step 0/1)") # ⬅️ PRINT
     print("[DB-ASYNC] Poziv run_in_threadpool za dohvaćanje salona.") # ⬅️ PRINT
-    salons = await run_in_threadpool(lambda: list(db.collection("saloni").stream()))
+    salons = await run_in_threadpool(salon_repository.get_all_salons)
     print(f"[DB-ASYNC] Dohvaćeno {len(salons)} salona.") # ⬅️ PRINT
     
     poruka = "🏢 Odaberite salon:\n\n"
     salon_map = {}
     for i, s in enumerate(salons, 1):
-        data = s.to_dict()
-        poruka += f"{broj_u_emoji(i)} {data.get('naziv', 'Salon')}\n"
-        salon_map[i] = s.id
+        poruka += f"{broj_u_emoji(i)} {s.get('naziv', 'Salon')}\n"
+        salon_map[i] = s["id"]
     user_state[sender]["step"] = 1
     user_state[sender]["salon_map"] = salon_map
     print(f"[HANDLER] {sender}: Ažurirano stanje na step 1. Šaljem poruku odabira salona.") # ⬅️ PRINT
@@ -291,7 +277,7 @@ async def handle_select_salon(sender):
 async def handle_select_service(sender, salon_id):
     print(f"[HANDLER] {sender}: ulazak u handle_select_service (step 1/2.5) za salon: {salon_id}") # ⬅️ PRINT
     print("[DB-ASYNC] Poziv run_in_threadpool za dohvaćanje usluga.") # ⬅️ PRINT
-    usluge = await run_in_threadpool(get_salon_services, salon_id)
+    usluge = await run_in_threadpool(salon_repository.get_salon_services, salon_id)
     print(f"[DB-ASYNC] Dohvaćeno {len(usluge)} usluga.") # ⬅️ PRINT
     if not usluge:
         print(f"[HANDLER] {sender}: Nema usluga. Šaljem grešku.") # ⬅️ PRINT
@@ -338,8 +324,12 @@ async def handle_step_1(sender, salon_id):
         print(f"[DB-ASYNC] Dohvaćeno {len(termini)} dana sa terminima.")
         # OPREZ: Potreban await za firestore dokument get/to_dict
         print("[DB-ASYNC] Poziv run_in_threadpool za dohvaćanje naziva salona.") # ⬅️ PRINT
-        salon_doc = await run_in_threadpool(db.collection("saloni").document(salon_id).get)
-        salon_naziv = salon_doc.to_dict().get("naziv", "Salon") if salon_doc.exists else ""
+        
+        salon = await run_in_threadpool(
+            salon_repository.get_salon,
+            salon_id
+        )
+        salon_naziv = salon.get("naziv", "Salon") if salon else ""
         
         poruka, termin_map = formatiraj_listu_termina(sender, termini, salon_naziv)
         user_state[sender]["step"] = 2
@@ -375,7 +365,7 @@ async def handle_step_2(sender, incoming_msg, salon_id):
         
         if uspjeh:
             print(f"[HANDLER] {sender}: Rezervacija USPJEŠNA.") # ⬅️ PRINT
-            usluga_naziv = get_service_name(salon_id, service_id)
+            usluga_naziv = salon_repository.get_service_name(salon_id, service_id)
             poruka = (
                         f"✅ *Rezervacija uspješna!*\n\n"
                         f"{formatiraj_datum(datum)}\n"
@@ -408,11 +398,11 @@ async def handle_cancel(sender):
     try:
         rezervacije = []
         print("[DB-ASYNC] Poziv run_in_threadpool za dohvaćanje salona za otkazivanje.") # ⬅️ PRINT
-        saloni = await run_in_threadpool(lambda: list(db.collection("saloni").stream()))
+        saloni = await run_in_threadpool(salon_repository.get_all_salons)
 
         for salon in saloni:
-            salon_id = salon.id
-            naziv_salona = salon.to_dict().get("naziv", "Salon")
+            salon_id = salon["id"]
+            naziv_salona = salon.get("naziv", "Salon")
             # get_user_reservations poziva firestore unutra, pa ga treba u run_in_threadpool
             print(f"[DB-ASYNC] Poziv run_in_threadpool za dohvaćanje rezervacija za {sender} u salonu {salon_id}.") # ⬅️ PRINT
             rez_salon = await run_in_threadpool(get_user_reservations, sender, salon_id)
@@ -434,7 +424,7 @@ async def handle_cancel(sender):
             datum = formatiraj_datum(rez["datum"])
             # OPREZ: get_service_name poziva get_salon_services, pa ga treba u threadpool
             print(f"[DB-ASYNC] Poziv run_in_threadpool za dohvaćanje naziva usluge za rezervaciju {idx}.") # ⬅️ PRINT
-            usluga_naziv = await run_in_threadpool(get_service_name, rez['salon_id'], rez['usluga_id'])
+            usluga_naziv = await run_in_threadpool(salon_repository.get_service_name, rez['salon_id'], rez['usluga_id'])
             poruka += (
                 f"{broj_u_emoji(idx)} *{datum}*\n"
                 f"   ⏰ Vrijeme: {rez['od']} - {rez['do']}\n"
@@ -485,7 +475,7 @@ async def handle_cancel_select(sender, incoming_msg):
             print(f"[HANDLER] {sender}: Otkazivanje USPJEŠNO.") # ⬅️ PRINT
             # OPREZ: get_service_name poziva get_salon_services, pa ga treba u threadpool
             print(f"[DB-ASYNC] Poziv run_in_threadpool za dohvaćanje naziva usluge za poruku otkazivanja.") # ⬅️ PRINT
-            usluga_naziv = await run_in_threadpool(get_service_name, salon_id, rez['usluga_id'])
+            usluga_naziv = await run_in_threadpool(salon_repository.get_service_name, salon_id, rez['usluga_id'])
             poruka = (
                 f"✅ *Uspješno otkazano!*\n\n"
                 f"{formatiraj_datum(rez['datum'])}\n"
@@ -557,7 +547,7 @@ async def webhook(request: Request):
 
     # ⚠️ Sinkrona funkcija koja se treba izvršiti u thread poolu
     print("[DB-ASYNC] Poziv run_in_threadpool za dohvaćanje salona za provjeru.") # ⬅️ PRINT
-    salons = await run_in_threadpool(lambda: list(db.collection("saloni").stream()))
+    salons = await run_in_threadpool(salon_repository.get_all_salons)
     
     if not salons:
         print("[DEBUG] Nema salona. Šaljem grešku.") # ⬅️ PRINT
@@ -636,7 +626,7 @@ async def webhook(request: Request):
             salon_id = user_state[sender]["salon_id"]
             # ⚠️ Sinkrona funkcija koja se treba izvršiti u thread poolu
             print("[DB-ASYNC] Poziv run_in_threadpool za provjeru broja usluga za povratak.") # ⬅️ PRINT
-            usluge = await run_in_threadpool(get_salon_services, salon_id)
+            usluge = await run_in_threadpool(salon_repository.get_salon_services, salon_id)
 
             if len(usluge) == 1:
                 user_state[sender]["step"] = 0

@@ -1,5 +1,11 @@
 from fastapi import FastAPI
 from datetime import datetime, timedelta, date
+import logging
+from contextlib import asynccontextmanager
+from core.logging_config import setup_logging
+from core.config import LOG_LEVEL
+from repositories.maintenance_repository import MaintenanceRepository
+from tasks.scheduler import create_scheduler
 from firebase_admin import credentials, firestore, initialize_app
 from conversations.engine import ConversationEngine
 from fastapi.middleware.cors import CORSMiddleware
@@ -7,7 +13,6 @@ from conversations.handlers import ConversationHandlers
 from services.booking_service import BookingService
 from repositories.booking_repository import BookingRepository
 from repositories.salon_repository import SalonRepository
-from apscheduler.schedulers.background import BackgroundScheduler
 from repositories.schedule_repository import ScheduleRepository
 from services.availability_service import AvailabilityService
 from messages.formatters import formatiraj_datum
@@ -22,7 +27,25 @@ from conversations.session_store import SessionStore
 from api.webhook import create_webhook_router
 from api.reservations import create_reservations_router
 
-app = FastAPI()
+setup_logging(LOG_LEVEL)
+
+logger = logging.getLogger(__name__)
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+
+    scheduler.start()
+    logger.info("Scheduler pokrenut.")
+
+    try:
+        yield
+
+    finally:
+        scheduler.shutdown(wait=True)
+        logger.info("Scheduler zaustavljen.")
+
+
+app = FastAPI(lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -37,6 +60,12 @@ cred = credentials.Certificate(str(FIREBASE_CREDENTIALS_PATH))
 initialize_app(cred)
 db = firestore.client()
 print("[INFO] Firebase i Firestore klijent inicijalizirani.") # ⬅️ PRINT
+
+maintenance_repository = MaintenanceRepository(db)
+
+scheduler = create_scheduler(
+    maintenance_repository
+)
 
 salon_repository = SalonRepository(db)
 schedule_repository = ScheduleRepository(db)
@@ -133,63 +162,3 @@ app.include_router(
     )
 )
 
-# Ova funkcija ostaje sinkrona jer se poziva iz BackgroundScheduler-a
-def ocisti_istekle_rasporede_i_rezervacije():
-    print("\n--- SCHEDULER: ČIŠĆENJE BAZE ---") # ⬅️ PRINT
-    try:
-        saloni_ref = db.collection("saloni")
-        danas = datetime.today().date()
-        
-        for salon_doc in saloni_ref.stream():
-            salon_id = salon_doc.id
-            raspored_ref = saloni_ref.document(salon_id).collection("raspored")
-            rezervacije_ref = saloni_ref.document(salon_id).collection("rezervacije")
-            
-            # 🔸 Briši stare rasporede
-            for doc in raspored_ref.stream():
-                datum_str = doc.id
-                try:
-                    datum_doc = datetime.strptime(datum_str, "%Y-%m-%d").date()
-                except ValueError:
-                    continue
-                
-                if datum_doc < danas:
-                    raspored_ref.document(doc.id).delete()
-                    print(f"[INFO] Izbrisan raspored {doc.id} u salonu {salon_id}")
-
-            # 🔸 Briši stare rezervacije
-            for rez_doc in rezervacije_ref.stream():
-                rez_data = rez_doc.to_dict()
-                datum_str = rez_data.get("datum")
-                if not datum_str:
-                    rezervacije_ref.document(rez_doc.id).delete()
-                    print(f"[INFO] Izbrisana rezervacija {rez_doc.id} (nema datuma)")
-                    continue
-
-                try:
-                    datum_rez = datetime.strptime(datum_str, "%Y-%m-%d").date()
-                except ValueError:
-                    continue
-
-                if datum_rez < danas:
-                    rezervacije_ref.document(rez_doc.id).delete()
-                    print(f"[INFO] Izbrisana rezervacija {rez_doc.id} (istekla)")
-
-    except Exception as e:
-        print(f"[ERROR] ocisti_istekle_rasporede_i_rezervacije: {e}")
-
-# ----------------- SCHEDULER START ----------------- #
-
-scheduler = BackgroundScheduler()
-# Pokreni čišćenje baze svaki dan u 3:00 ujutro
-scheduler.add_job(ocisti_istekle_rasporede_i_rezervacije, 'cron', hour=3, minute=0)
-
-@app.on_event("startup")
-async def startup_event():
-    print("[INFO] Pokretanje BackgroundScheduler-a.") # ⬅️ PRINT
-    scheduler.start()
-
-@app.on_event("shutdown")
-def shutdown_event():
-    print("[INFO] Zaustavljanje BackgroundScheduler-a.") # ⬅️ PRINT
-    scheduler.shutdown()

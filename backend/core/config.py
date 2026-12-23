@@ -7,7 +7,6 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 load_dotenv(BASE_DIR / ".env")
 
-
 # Application configuration
 USER_TIMEOUT = int(os.getenv("USER_TIMEOUT", "600"))
 
@@ -16,6 +15,8 @@ FIREBASE_CREDENTIALS_PATH = BASE_DIR / os.getenv(
     "FIREBASE_CREDENTIALS_PATH",
     "serviceAccountKey.json"
 )
+
+LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
 
 # CORS configuration
 CORS_ORIGINS = [

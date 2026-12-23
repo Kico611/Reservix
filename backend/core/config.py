@@ -48,3 +48,11 @@ def get_my_whatsapp_number():
         raise ValueError("MY_WHATSAPP_NUMBER is not configured")
 
     return number
+
+def get_database_url():
+    database_url = os.getenv("DATABASE_URL")
+
+    if not database_url:
+        raise ValueError("DATABASE_URL is not configured")
+
+    return database_url

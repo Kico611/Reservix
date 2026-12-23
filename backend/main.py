@@ -5,6 +5,7 @@ from time import time
 from firebase_admin import credentials, firestore, initialize_app
 import json
 from fastapi.middleware.cors import CORSMiddleware
+from services.booking_service import BookingService
 from repositories.booking_repository import BookingRepository
 from repositories.salon_repository import SalonRepository
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -47,6 +48,10 @@ availability_service = AvailabilityService(
     salon_repository
 )
 booking_repository = BookingRepository(db)
+booking_service = BookingService(
+    booking_repository,
+    salon_repository
+)
 
 user_state = {}
 MY_WHATSAPP_NUMBER = get_my_whatsapp_number()
@@ -223,11 +228,15 @@ async def handle_step_2(sender, incoming_msg, salon_id):
         
         print(f"[DB-ASYNC] Poziv run_in_threadpool za book_appointment_in_firestore: {datum} {od}-{do}.") # ⬅️ PRINT
         # Poziv sinkrone funkcije u thread poolu
-        uspjeh = await run_in_threadpool(booking_repository.book_appointment, salon_id, datum, od, do, sender, service_id)
+        uspjeh = await run_in_threadpool(booking_service.book_appointment, salon_id, datum, od, do, sender, service_id)
         
         if uspjeh:
             print(f"[HANDLER] {sender}: Rezervacija USPJEŠNA.") # ⬅️ PRINT
-            usluga_naziv = salon_repository.get_service_name(salon_id, service_id)
+            usluga_naziv = await run_in_threadpool(
+                     salon_repository.get_service_name,
+                     salon_id,
+                     service_id
+                    )
             poruka = (
                         f"✅ *Rezervacija uspješna!*\n\n"
                         f"{formatiraj_datum(datum)}\n"
@@ -258,22 +267,10 @@ async def handle_step_2(sender, incoming_msg, salon_id):
 async def handle_cancel(sender):
     print(f"[HANDLER] {sender}: ulazak u handle_cancel (step cancel_select)") # ⬅️ PRINT
     try:
-        rezervacije = []
-        print("[DB-ASYNC] Poziv run_in_threadpool za dohvaćanje salona za otkazivanje.") # ⬅️ PRINT
-        saloni = await run_in_threadpool(salon_repository.get_all_salons)
-
-        for salon in saloni:
-            salon_id = salon["id"]
-            naziv_salona = salon.get("naziv", "Salon")
-            # get_user_reservations poziva firestore unutra, pa ga treba u run_in_threadpool
-            print(f"[DB-ASYNC] Poziv run_in_threadpool za dohvaćanje rezervacija za {sender} u salonu {salon_id}.") # ⬅️ PRINT
-            rez_salon = await run_in_threadpool(booking_repository.get_user_reservations,sender, salon_id)
-            for r in rez_salon:
-                rezervacije.append({
-                    "salon_id": salon_id,
-                    "salon_naziv": naziv_salona,
-                    **r
-                })
+        rezervacije = await run_in_threadpool(
+        booking_service.get_user_reservations,
+        sender
+    )
 
         if not rezervacije:
             print(f"[HANDLER] {sender}: Nema aktivnih rezervacija.") # ⬅️ PRINT
@@ -331,8 +328,11 @@ async def handle_cancel_select(sender, incoming_msg):
         
         print(f"[DB-ASYNC] Poziv run_in_threadpool za cancel_reservation_by_number: {rez['termin_broj']}") # ⬅️ PRINT
         # Poziv sinkrone funkcije u thread poolu
-        uspjeh = await run_in_threadpool(booking_repository.cancel_reservation_by_number, salon_id, rez["termin_broj"])
-
+        uspjeh = await run_in_threadpool(
+            booking_service.cancel_reservation,
+            salon_id,
+            rez["termin_broj"]
+        )
         if uspjeh:
             print(f"[HANDLER] {sender}: Otkazivanje USPJEŠNO.") # ⬅️ PRINT
             # OPREZ: get_service_name poziva get_salon_services, pa ga treba u threadpool

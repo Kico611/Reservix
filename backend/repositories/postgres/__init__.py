@@ -6,8 +6,20 @@ from repositories.postgres.salon_repository import (
     SalonRepository
 )
 
+from repositories.postgres.employee_repository import (
+    EmployeeRepository
+)
+
+from repositories.postgres.service_repository import (
+    ServiceRepository,
+    EmployeeServiceOption,
+)
+
 
 __all__ = [
     "TenantRepository",
-    "SalonRepository"
+    "SalonRepository",
+    "EmployeeRepository",
+    "ServiceRepository",
+    "EmployeeServiceOption"
 ]

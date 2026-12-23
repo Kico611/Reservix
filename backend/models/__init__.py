@@ -10,6 +10,7 @@ from models.whatsapp_channel import WhatsAppChannel
 from models.salon_channel import SalonChannel
 from models.customer import Customer
 from models.customer_identity import CustomerIdentity
+from models.appointment import Appointment
 
 
 __all__ = [
@@ -24,5 +25,6 @@ __all__ = [
     "WhatsAppChannel",
     "SalonChannel",
     "Customer",
-    "CustomerIdentity"
+    "CustomerIdentity",
+    "Appointment"
 ]

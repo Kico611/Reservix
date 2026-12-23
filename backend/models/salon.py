@@ -12,6 +12,7 @@ from sqlalchemy import (
     Uuid,
     func,
     true,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -23,6 +24,14 @@ if TYPE_CHECKING:
 
 class Salon(Base):
     __tablename__ = "salons"
+    
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "id",
+            name="uq_salons_tenant_id_id"
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(
         Uuid,

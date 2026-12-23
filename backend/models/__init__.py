@@ -8,6 +8,8 @@ from models.schedule_override import ScheduleOverride
 from models.time_block import TimeBlock
 from models.whatsapp_channel import WhatsAppChannel
 from models.salon_channel import SalonChannel
+from models.customer import Customer
+from models.customer_identity import CustomerIdentity
 
 
 __all__ = [
@@ -20,5 +22,7 @@ __all__ = [
     "ScheduleOverride",
     "TimeBlock",
     "WhatsAppChannel",
-    "SalonChannel"
+    "SalonChannel",
+    "Customer",
+    "CustomerIdentity"
 ]

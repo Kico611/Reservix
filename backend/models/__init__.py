@@ -17,11 +17,15 @@ from models.membership import Membership
 from models.processed_webhook_message import (
     ProcessedWebhookMessage
 )
+from models.customer_salon_preference import (
+    CustomerSalonPreference
+)
 
 __all__ = [
     "Tenant",
     "Salon",
     "Employee",
+    "CustomerSalonPreference",
     "Service",
     "EmployeeService",
     "WorkingHours",

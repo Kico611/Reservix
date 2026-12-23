@@ -42,11 +42,15 @@ from repositories.postgres.user_repository import (
 from repositories.postgres.processed_message_repository import (
     ProcessedMessageRepository
 )
+from repositories.postgres.salon_preference_repository import (
+    SalonPreferenceRepository
+)
 
 
 __all__ = [
     "TenantRepository",
     "ProcessedMessageRepository",
+    "SalonPreferenceRepository",
     "SalonRepository",
     "EmployeeRepository",
     "ServiceRepository",

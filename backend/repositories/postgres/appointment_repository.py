@@ -414,7 +414,8 @@ class AppointmentRepository:
         salon_id: UUID,
         appointment_id: UUID,
         *,
-        customer_id: UUID | None = None
+        customer_id: UUID | None = None,
+        cancelled_at: datetime | None = None
     ) -> Appointment | None:
 
         stmt = self._scoped_query(
@@ -446,11 +447,14 @@ class AppointmentRepository:
         if appointment.status != "confirmed":
             return None
 
-        appointment.status = "cancelled"
-
-        appointment.cancelled_at = datetime.now(
-            timezone.utc
+        cancellation_time = (
+        self._to_utc(cancelled_at)
+        if cancelled_at is not None
+        else datetime.now(timezone.utc)
         )
+
+        appointment.status = "cancelled"
+        appointment.cancelled_at = cancellation_time
 
         self.session.flush()
 

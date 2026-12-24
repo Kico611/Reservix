@@ -14,6 +14,7 @@ from models.appointment import Appointment
 from models.conversation_session import ConversationSession
 from models.user import User
 from models.membership import Membership
+from models.outbound_message import OutboundMessage
 from models.processed_webhook_message import (
     ProcessedWebhookMessage
 )
@@ -25,6 +26,7 @@ __all__ = [
     "Tenant",
     "Salon",
     "Employee",
+    "OutboundMessage",
     "CustomerSalonPreference",
     "Service",
     "EmployeeService",

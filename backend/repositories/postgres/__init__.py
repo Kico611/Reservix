@@ -45,9 +45,13 @@ from repositories.postgres.processed_message_repository import (
 from repositories.postgres.salon_preference_repository import (
     SalonPreferenceRepository
 )
+from repositories.postgres.outbox_repository import (
+    OutboxRepository,
+)
 
 
 __all__ = [
+    "OutboxRepository",
     "TenantRepository",
     "ProcessedMessageRepository",
     "SalonPreferenceRepository",

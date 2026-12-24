@@ -13,9 +13,20 @@ __pycache__/
 *.pyc
 .venv/
 venv/
+*.py[cod]
+.pytest_cache/
 
 # IDE
 .history/
 .lh/
 .vscode/
 .idea/
+
+# Virtual environments
+venv/
+.venv/
+
+# Environment variables
+.env
+.env.*
+!.env.example

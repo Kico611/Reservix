@@ -1,154 +1,131 @@
+import asyncio
 import logging
-
+import os
 from contextlib import asynccontextmanager
+from uuid import UUID
 
-from fastapi import FastAPI
+import httpx
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
+from starlette.concurrency import run_in_threadpool
 
-from core.config import (
-    USER_TIMEOUT,
-    CORS_ORIGINS,
-    LOG_LEVEL,
-    get_my_whatsapp_number
-)
-
-from core.firebase import get_firestore_client
-from core.logging_config import setup_logging
-
-from repositories.salon_repository import SalonRepository
-from repositories.schedule_repository import ScheduleRepository
-from repositories.booking_repository import BookingRepository
-from repositories.maintenance_repository import MaintenanceRepository
-
-from services.availability_service import AvailabilityService
-from services.booking_service import BookingService
-
-from conversations.session_store import SessionStore
-from conversations.handlers import ConversationHandlers
-from conversations.engine import ConversationEngine
-
-from integrations.whatsapp.whapi_client import posalji_tekst_poruku
-
-from api.webhook import create_webhook_router
-from api.reservations import create_reservations_router
-
-from tasks.scheduler import create_scheduler
-
-
-# ---------------- LOGGING ---------------- #
-
-setup_logging(LOG_LEVEL)
+from api.webhook_v2 import create_webhook_v2_router
+from core.config import CORS_ORIGINS, LOG_LEVEL
+from core.database import SessionLocal, engine
+from integrations.whatsapp.v2.credentials import EnvironmentCredentialResolver
+from integrations.whatsapp.v2.gateway import WhatsAppGateway
+from integrations.whatsapp.v2.provider_factory import WhatsAppProviderFactory
+from integrations.whatsapp.v2.webhook_auth import WebhookAuthenticator
+from services.postgres.conversation_message_handler import ConversationMessageHandler
+from services.postgres.outbox_worker import OutboxWorker
+from services.postgres.webhook_processor import WebhookProcessor
 
 logger = logging.getLogger(__name__)
 
 
-# ---------------- CONFIGURATION ---------------- #
-
-MY_WHATSAPP_NUMBER = get_my_whatsapp_number()
-
-
-# ---------------- DATABASE ---------------- #
-
-db = get_firestore_client()
-
-
-# ---------------- REPOSITORIES ---------------- #
-
-salon_repository = SalonRepository(db)
-schedule_repository = ScheduleRepository(db)
-booking_repository = BookingRepository(db)
-maintenance_repository = MaintenanceRepository(db)
+def _flag(name: str, default: str = "0") -> bool:
+    value = os.getenv(name, default).strip().lower()
+    if value in {"1", "true"}:
+        return True
+    if value in {"0", "false"}:
+        return False
+    raise ValueError(f"Invalid boolean configuration: {name}")
 
 
-# ---------------- SERVICES ---------------- #
-
-availability_service = AvailabilityService(
-    schedule_repository,
-    salon_repository
-)
-
-booking_service = BookingService(
-    booking_repository,
-    salon_repository,
-    send_text=posalji_tekst_poruku
-)
+def _check_database() -> None:
+    expected = os.getenv("RESERVIX_EXPECTED_DATABASE", "reservix_dev")
+    with engine.connect() as connection:
+        actual = connection.execute(text("SELECT current_database()")).scalar_one()
+        if not expected or actual != expected:
+            raise RuntimeError("Unexpected PostgreSQL database")
+        # Check that the required outbox table exists without changing data.
+        connection.execute(text("SELECT 1 FROM outbound_messages LIMIT 1"))
 
 
-# ---------------- CONVERSATIONS ---------------- #
-
-session_store = SessionStore(
-    timeout=USER_TIMEOUT
-)
-
-handlers = ConversationHandlers(
-    session_store=session_store,
-    salon_repository=salon_repository,
-    availability_service=availability_service,
-    booking_service=booking_service,
-    send_text=posalji_tekst_poruku
-)
-
-conversation_engine = ConversationEngine(
-    session_store=session_store,
-    handlers=handlers,
-    salon_repository=salon_repository,
-    send_text=posalji_tekst_poruku
-)
-
-
-# ---------------- APPLICATION LIFECYCLE ---------------- #
-
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-
-    scheduler = create_scheduler(
-        maintenance_repository
+def create_app() -> FastAPI:
+    processor = WebhookProcessor(
+        session_factory=SessionLocal,
+        message_handler=ConversationMessageHandler(),
     )
+    authenticator = WebhookAuthenticator()
 
-    scheduler.start()
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        logging.basicConfig(level=LOG_LEVEL.upper())
+        app.state.outbox_enabled = False
+        app.state.worker_task = None
+        stop = asyncio.Event()
+        try:
+            await run_in_threadpool(_check_database)
+            enabled = _flag("RESERVIX_OUTBOX_ENABLED")
+            channel_id = None
+            if enabled:
+                # Sandbox guard: only the explicitly selected channel may send.
+                channel_id = UUID(os.environ["RESERVIX_OUTBOX_CHANNEL_ID"])
+            async with httpx.AsyncClient(
+                timeout=httpx.Timeout(20.0), follow_redirects=False,
+            ) as client:
+                if enabled:
+                    resolver = EnvironmentCredentialResolver()
+                    channel = await run_in_threadpool(processor.get_channel, channel_id)
+                    if channel is None or channel.status != "active" or channel.provider.lower() != "whapi":
+                        raise RuntimeError("Sandbox WhatsApp channel is unavailable")
+                    # Fail startup if the channel token or webhook secret is missing.
+                    resolver.resolve(channel.credential_ref)
+                    secret = os.getenv(authenticator.variable_name(channel_id))
+                    if not authenticator.authenticate(channel_id, secret):
+                        raise RuntimeError("Sandbox webhook secret is missing or invalid")
+                    gateway = WhatsAppGateway(WhatsAppProviderFactory(
+                        client=client, credential_resolver=resolver,
+                    ))
+                    worker = OutboxWorker(
+                        session_factory=SessionLocal, gateway=gateway,
+                        channel_id=channel_id, retry_http_429=False,
+                        force_text=_flag("RESERVIX_OUTBOX_FORCE_TEXT"),
+                    )
+                    app.state.worker_task = asyncio.create_task(
+                        worker.run_forever(stop), name="reservix-outbox",
+                    )
+                    app.state.outbox_enabled = True
+                logger.info("Reservix v2 started; outbox enabled=%s", enabled)
+                try:
+                    yield
+                finally:
+                    stop.set()
+                    if app.state.worker_task is not None:
+                        # Finish the in-flight attempt before closing HTTP client.
+                        await app.state.worker_task
+        finally:
+            app.state.outbox_enabled = False
+            await run_in_threadpool(engine.dispose)
+            logger.info("Reservix v2 stopped")
 
-    logger.info("Reservix backend pokrenut.")
-
-    try:
-        yield
-
-    finally:
-        scheduler.shutdown(wait=True)
-
-        logger.info("Reservix backend zaustavljen.")
-
-
-# ---------------- FASTAPI ---------------- #
-
-app = FastAPI(
-    title="Reservix API",
-    version="2.0.0",
-    lifespan=lifespan
-)
-
-
-# ---------------- MIDDLEWARE ---------------- #
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=CORS_ORIGINS,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"]
-)
-
-
-# ---------------- API ROUTERS ---------------- #
-
-app.include_router(
-    create_webhook_router(
-        conversation_engine,
-        MY_WHATSAPP_NUMBER
+    app = FastAPI(title="Reservix", version="2.0", lifespan=lifespan)
+    app.add_middleware(
+        CORSMiddleware, allow_origins=CORS_ORIGINS,
+        allow_credentials=True, allow_methods=["*"], allow_headers=["*"],
     )
-)
+    app.include_router(create_webhook_v2_router(
+        processor=processor, authenticator=authenticator,
+    ))
 
-app.include_router(
-    create_reservations_router(
-        booking_service.cancel_reservation_from_admin
-    )
-)
+    @app.get("/health/live")
+    async def live():
+        return {"status": "ok"}
+
+    @app.get("/health/ready")
+    async def ready():
+        try:
+            await run_in_threadpool(_check_database)
+        except Exception:
+            raise HTTPException(status_code=503, detail="Database unavailable") from None
+        task = app.state.worker_task
+        if app.state.outbox_enabled and (task is None or task.done()):
+            raise HTTPException(status_code=503, detail="Outbox worker unavailable")
+        return {"status": "ok", "outbox_enabled": app.state.outbox_enabled}
+
+    return app
+
+
+app = create_app()

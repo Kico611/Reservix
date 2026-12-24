@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from messages.service_style import service_description
 from uuid import UUID
 from datetime import datetime
 from typing import Callable
@@ -217,7 +218,7 @@ class ConversationEngine(BookingFlowMixin,AppointmentFlowMixin):
                 action="select_salon",
                 title=salon.name,
                 value=str(salon.id),
-                description=salon.city
+                description=f"📍 {salon.city}"
             )
             for salon in flow.salons
         ]
@@ -226,7 +227,8 @@ class ConversationEngine(BookingFlowMixin,AppointmentFlowMixin):
             flow,
             ConversationState.SELECT_SALON,
             "Dobro došli u Reservix! 👋\n\n"
-            "Odaberite željeni salon.",
+            "Odaberite željeni salon. ✨\n"
+            "Rezervirajte termin u svega nekoliko koraka.",
             entries,
             page=page,
             include_back=(
@@ -278,7 +280,7 @@ class ConversationEngine(BookingFlowMixin,AppointmentFlowMixin):
             flow,
             ConversationState.MAIN_MENU,
             f"Dobro došli u *{flow.salon.name}*! 👋"
-            "\n\nKako vam možemo pomoći?",
+            "\n\nKako vam možemo pomoći? 😊",
             entries
         )
 
@@ -301,13 +303,14 @@ class ConversationEngine(BookingFlowMixin,AppointmentFlowMixin):
             MenuEntry(
                 action="select_service",
                 title=service.name,
-                value=str(service.id)
+                value=str(service.id),
+                description=service_description(service.name, service.description)
             )
             for service in services
         ]
 
         text = (
-            "Odaberite željenu uslugu."
+            "✨ *Odabir usluge*\n\nOdaberite željenu uslugu."
             if entries
             else "Trenutno nema dostupnih usluga."
         )
@@ -355,26 +358,18 @@ class ConversationEngine(BookingFlowMixin,AppointmentFlowMixin):
 
         entries = []
 
-        if employees:
-
-            entries.append(
-                MenuEntry(
-                    action="select_employee",
-                    title="Bilo koji djelatnik"
-                )
-            )
 
         for employee in employees:
 
             description = (
-                f"{employee.duration_minutes} min"
+                f"⏱️ {employee.duration_minutes} min"
             )
 
             if employee.price is not None:
 
                 description += (
-                    f" | {employee.price:.2f} "
-                    f"{flow.salon.currency}"
+                    f" | 💰 {employee.price:.2f} ".replace(".", ",")
+                    + ("KM" if flow.salon.currency == "BAM" else flow.salon.currency)
                 )
 
             entries.append(
@@ -387,7 +382,7 @@ class ConversationEngine(BookingFlowMixin,AppointmentFlowMixin):
             )
 
         text = (
-            "Odaberite željenog djelatnika."
+            "👤 *Odabir djelatnika*\n\nOdaberite željenog djelatnika."
             if entries
             else (
                 "Trenutno nema dostupnih djelatnika "
@@ -521,8 +516,7 @@ class ConversationEngine(BookingFlowMixin,AppointmentFlowMixin):
             return self._show_employees(flow)
 
         if flow.state == ConversationState.SELECT_APPOINTMENT:
-
-            return self._show_dates(flow)
+            return self._show_employees(flow)
 
         if flow.state in {
             ConversationState.ENTER_CUSTOMER_NAME,

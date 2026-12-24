@@ -1,4 +1,5 @@
 from secrets import token_hex
+from messages.date_formatter import format_date
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -67,7 +68,7 @@ class AppointmentFlowMixin:
     def _appointment_details(self, flow, appointment) -> str:
         service_name, employee_name = self._appointment_names(flow, appointment)
         local_start = self._appointment_local_start(flow, appointment)
-        date_text = local_start.strftime("%d.%m.%Y.")
+        date_text = format_date(local_start.date(), include_year=True)
         time_text = self._appointment_time(flow, appointment)
         duration = int(
             (appointment.ends_at - appointment.starts_at).total_seconds() / 60
@@ -105,7 +106,7 @@ class AppointmentFlowMixin:
         start = page * self.VIEW_PAGE_SIZE
         visible_appointments = appointments[start:start + self.VIEW_PAGE_SIZE]
 
-        lines = ["*Vaše aktivne rezervacije*", f"Salon: {flow.salon.name}", ""]
+        lines = ["📋 *Vaše aktivne rezervacije*", f"📍 Salon: {flow.salon.name}", ""]
 
         for index, appointment in enumerate(visible_appointments, start=start + 1):
             lines.append(f"*Termin {index}*")
@@ -195,7 +196,7 @@ class AppointmentFlowMixin:
         }
 
         text = (
-            "*Potvrdite otkazivanje termina*\n\n"
+            "📋 *Potvrdite otkazivanje termina*\n\n"
             f"🏠 Salon: {flow.salon.name}\n"
             + self._appointment_details(flow, appointment)
             + "\n\nŽelite li otkazati ovaj termin?"
@@ -230,7 +231,7 @@ class AppointmentFlowMixin:
             )
 
         local_start = self._appointment_local_start(flow, result)
-        date_text = local_start.strftime("%d.%m.%Y.")
+        date_text = format_date(local_start.date(), include_year=True)
         time_text = self._appointment_time(flow, result)
 
         # Novi izbornik uklanja stari kod i identifikatore gumba.
@@ -238,9 +239,9 @@ class AppointmentFlowMixin:
             self._show_main_menu(flow),
             (
                 "✅ *Vaš termin je uspješno otkazan!*\n\n"
-                f"Datum: {date_text}\n"
-                f"Vrijeme: {time_text}\n\n"
-                "Hvala vam."
+                f"📅 Datum: {date_text}\n"
+                f"🕒 Vrijeme: {time_text}\n\n"
+                "Hvala vam. Veselimo se vašem sljedećem dolasku! 😊"
             ),
         )
 

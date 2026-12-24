@@ -174,8 +174,11 @@ class TestPostgresConcurrency(unittest.TestCase):
 
     def prepare_booking(self, sender):
         row = self.send(self.message(sender, text="Želim termin"))
-        for title in ("Šišanje", "Marko", "Danas, 18.01.", "09:00 – Marko"):
+        for title in ("Šišanje", "Marko"):
             row = self.send(self.message(sender, option_id=self.option(row, title)))
+        self.assertEqual(row.payload["options"], [])
+        self.assertIn("09:00", row.payload["text"])
+        row = self.send(self.message(sender, text="1"))
         row = self.send(self.message(sender, text="Test Klijent"))
         return self.message(sender, option_id=self.option(row, "Potvrdi rezervaciju"))
 

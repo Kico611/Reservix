@@ -680,5 +680,46 @@ class TestBookingServiceIntegration(unittest.TestCase):
             )
 
 
+    def test_packed_off_grid_whatsapp_offer_is_bookable(self):
+        from services.postgres import SlotUnavailableError
+        self.schedule_repo.create_time_block(
+            tenant_id=self.tenant.id, salon_id=self.salon.id,
+            employee_id=self.marko.id, starts_at=self.at(10),
+            ends_at=self.at(10,20), block_type='break')
+        slots = self.booking_service.availability_service.get_available_slots(
+            **self.scope, employee_id=self.marko.id,
+            start_date=self.now.date(), now=self.now, packed=True)
+        self.assertEqual([slot.starts_at for slot in slots[:3]],
+                         [self.at(9), self.at(10,20), self.at(11,5)])
+        offer = slots[1]
+        channel = self.create_channel()
+        self.channel_repo.link_salon(tenant_id=self.tenant.id,
+            salon_id=self.salon.id, channel_id=channel.id)
+        result = self.book(starts_at=offer.starts_at, source='whatsapp',
+                           channel_id=channel.id, expected_slot=offer)
+        self.assertEqual(result.ends_at, self.at(11,5))
+        with self.assertRaises(SlotUnavailableError):
+            self.book(starts_at=offer.starts_at, source='whatsapp',
+                      channel_id=channel.id, expected_slot=offer,
+                      customer_id=self.another_customer.id)
+
+    def test_existing_offer_survives_grid_shift_after_cancellation(self):
+        existing = self.book(starts_at=self.at(10))
+        slots = self.booking_service.availability_service.get_available_slots(
+            **self.scope, employee_id=self.marko.id,
+            start_date=self.now.date(), now=self.now, packed=True)
+        offer = next(slot for slot in slots if slot.starts_at == self.at(10,45))
+        self.booking_service.cancel(tenant_id=self.tenant.id,
+            salon_id=self.salon.id, appointment_id=existing.id)
+        refreshed = self.booking_service.availability_service.get_available_slots(
+            **self.scope, employee_id=self.marko.id,
+            start_date=self.now.date(), now=self.now, packed=True)
+        self.assertNotIn(offer.starts_at,[slot.starts_at for slot in refreshed])
+        result = self.book(starts_at=offer.starts_at, expected_slot=offer,
+                           customer_id=self.another_customer.id)
+        self.assertEqual(result.starts_at, offer.starts_at)
+        self.assertEqual(result.ends_at, offer.ends_at)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -16,6 +16,12 @@ from repositories.postgres import (
 
 # Each tuple contains (service name, base duration, base price).
 # Employee 2 offers the first two services; the first has a custom price/duration.
+DISPLAY_NAMES = {
+    'Barber Studio': 'Barber Studio',
+    'Beauty Studio': 'Bella Nails',
+    'Hair Studio': 'Studio Elegance',
+}
+
 SALONS = (
     ("Barber Studio", "Mostar", ("Marko", "Ivan"), (
         ("Šišanje", 30, "20.00"), ("Uređivanje brade", 15, "10.00"),
@@ -93,10 +99,19 @@ def seed_sandbox(session: Session, *, mode: str, provider_channel_id: str,
                 or channel.credential_ref != credential_ref or channel.status != "active"):
             raise ValueError("Existing sandbox channel configuration differs; no data changed")
         salons = channels.get_active_salons(channel.id)
-        actual = sorted(salon.name for salon in salons)
-        if actual != sorted(names):
+        actual = []
+        if len(salons) != len(fixtures):
             raise ValueError("Existing sandbox salon links differ; no data changed")
-        return SeedResult(str(channel.id), provider_channel_id, credential_ref, mode, names, False)
+        for fixture, original_name, tenant_name in zip(fixtures, names, tenant_names):
+            matched = [salon for salon in salons if session.scalar(select(Tenant.name).where(
+                Tenant.id == salon.tenant_id)) == tenant_name]
+            accepted = {original_name}
+            if mode == "shared":
+                accepted.add(DISPLAY_NAMES[fixture[0]])
+            if len(matched) != 1 or matched[0].name not in accepted:
+                raise ValueError("Existing sandbox salon links differ; no data changed")
+            actual.append(matched[0].name)
+        return SeedResult(str(channel.id), provider_channel_id, credential_ref, mode, tuple(actual), False)
 
     # Refuse partial fixtures or conflicting names instead of guessing ownership.
     if session.scalar(select(Tenant.id).where(Tenant.name.in_(tenant_names)).limit(1)) is not None:

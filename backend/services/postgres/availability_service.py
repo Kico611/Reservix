@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+from services.postgres.slot_packing import packed_intervals, exact_interval
+
 if TYPE_CHECKING:
     from repositories.postgres import (
         SalonRepository,
@@ -348,7 +350,9 @@ class AvailabilityService:
         end_date: date | None = None,
         employee_id: UUID | None = None,
         step_minutes: int = DEFAULT_STEP_MINUTES,
-        now: datetime | None = None
+        now: datetime | None = None,
+        packed: bool = False,
+        exact_start: datetime | None = None,
     ) -> list[AvailableSlot]:
 
         if end_date is None:
@@ -367,6 +371,10 @@ class AvailabilityService:
 
         if not 1 <= step_minutes <= 1440:
             raise ValueError("Invalid slot step")
+        if packed and exact_start is not None:
+            raise ValueError("Packed and exact availability are mutually exclusive")
+        if exact_start is not None:
+            exact_start = to_utc(exact_start)
 
         if now is None:
             now = datetime.now(timezone.utc)
@@ -469,13 +477,25 @@ class AvailabilityService:
                 ]
             )
 
-            free_intervals = generate_free_intervals(
-                working_intervals=working_intervals,
-                busy_intervals=blocked_intervals,
-                duration_minutes=option.duration_minutes,
-                step_minutes=step_minutes,
-                not_before=now
-            )
+            if packed or exact_start is not None:
+                working = merge_intervals(working_intervals)
+                busy = merge_intervals(blocked_intervals)
+                if exact_start is not None:
+                    free_intervals = exact_interval(
+                        working, busy, option.duration_minutes, now, exact_start
+                    )
+                else:
+                    free_intervals = packed_intervals(
+                        working, busy, option.duration_minutes, now
+                    )
+            else:
+                free_intervals = generate_free_intervals(
+                    working_intervals=working_intervals,
+                    busy_intervals=blocked_intervals,
+                    duration_minutes=option.duration_minutes,
+                    step_minutes=step_minutes,
+                    not_before=now
+                )
 
             for starts_at, ends_at in free_intervals:
 

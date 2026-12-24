@@ -479,68 +479,26 @@ class TestConversationEngineV2(unittest.TestCase):
         self.assertEqual(self.active_session().state, "main_menu")
 
 
-    def test_booking_flow_to_date_selection(self):
-
+    def test_booking_flow_to_slot_overview(self):
         self.select_salon_a()
-
-        response = self.send(
-            "Želim termin"
-        )
-
-        self.assertEqual(
-            self.active_session().state,
-            "select_service"
-        )
-
-        response = self.choose(
-            response,
-            "Šišanje"
-        )
-
-        self.assertEqual(
-            self.active_session().state,
-            "select_employee"
-        )
-
-        self.assertIn(
-            "Bilo koji djelatnik",
-            [
-                option.title
-                for option in response.options
-            ]
-        )
-
-        self.choose(
-            response,
-            "Marko"
-        )
-
+        response = self.send("Želim termin")
+        self.assertEqual(self.active_session().state, "select_service")
+        response = self.choose(response, "Šišanje")
+        self.assertEqual(self.active_session().state, "select_employee")
+        self.assertNotIn("Bilo koji djelatnik", [option.title for option in response.options])
+        response = self.choose(response, "Marko")
         conversation = self.active_session()
-
-        self.assertEqual(
-            conversation.state,
-            "select_date"
-        )
-
-        self.assertEqual(
-            conversation.context["service_id"],
-            str(self.service.id)
-        )
-
-        self.assertEqual(
-            conversation.context["employee_id"],
-            str(self.employee.id)
-        )
-
-        self.assertIn(
-            "menu",
-            conversation.context
-        )
-
-        self.assertEqual(
-            conversation.context["date_start"],
-            "2027-01-18"
-        )
+        self.assertEqual(conversation.state, "select_appointment")
+        self.assertEqual(conversation.context["service_id"], str(self.service.id))
+        self.assertEqual(conversation.context["employee_id"], str(self.employee.id))
+        self.assertEqual(conversation.context["date_start"], "2027-01-18")
+        self.assertEqual(response.options, ())
+        self.assertIn("Ponedjeljak, 18. siječnja", response.text)
+        self.assertIn("Ponedjeljak, 25. siječnja", response.text)
+        self.assertIn("Jutro:", response.text)
+        self.assertIn("Popodne:", response.text)
+        self.assertTrue(conversation.context["slot_overview"]["choices"])
+        self.assertNotIn("menu", conversation.context)
 
     def test_stale_menu_is_rejected(self):
 
@@ -579,39 +537,18 @@ class TestConversationEngineV2(unittest.TestCase):
             self.salon_a.id
         )
 
-    def test_numeric_selection_and_any_employee(self):
-
+    def test_numeric_selection_and_specific_employee(self):
         self.select_salon_a()
-
-        # Prva opcija pocetnog izbornika:
-        # Rezerviraj termin.
-        response = self.send("1")
-
-        self.assertEqual(
-            self.active_session().state,
-            "select_service"
-        )
-
-        # Prva i jedina dostupna usluga.
-        response = self.send("1")
-
-        self.assertEqual(
-            self.active_session().state,
-            "select_employee"
-        )
-
-        # Prva opcija: Bilo koji djelatnik.
         self.send("1")
-
-        self.assertEqual(
-            self.active_session().state,
-            "select_date"
-        )
-
-        self.assertIsNone(
-            self.active_session()
-            .context["employee_id"]
-        )
+        self.assertEqual(self.active_session().state, "select_service")
+        self.send("1")
+        self.assertEqual(self.active_session().state, "select_employee")
+        response = self.send("1")
+        self.assertEqual(self.active_session().state, "select_appointment")
+        self.assertEqual(self.active_session().context["employee_id"], str(self.employee.id))
+        self.assertEqual(response.options, ())
+        self.send("1")
+        self.assertEqual(self.active_session().state, "enter_customer_name")
 
     def test_unavailable_remembered_salon(self):
 
@@ -675,14 +612,21 @@ class TestConversationEngineV2(unittest.TestCase):
         return response
 
 
+    def visible_slots(self):
+        from conversations.v2.slot_serializer import deserialize_slot
+        choices = self.active_session().context["slot_overview"]["choices"]
+        return {number: deserialize_slot(value) for number, value in choices.items()}
+
     def choose_today(self):
+        return self.start_booking()
 
-        response = self.start_booking()
-
-        return self.choose(
-            response,
-            "Danas, 18.01."
-        )
+    def choose_slot(self, title):
+        hour, employee = title.split(" – ", 1)
+        number = next(number for number, slot in self.visible_slots().items()
+                      if slot.local_start.date() == self.now.date()
+                      and slot.local_start.strftime("%H:%M") == hour
+                      and slot.employee_name == employee)
+        return self.send(number)
 
 
     def prepare_confirmation(
@@ -693,10 +637,7 @@ class TestConversationEngineV2(unittest.TestCase):
 
         response = self.choose_today()
 
-        response = self.choose(
-            response,
-            slot_title
-        )
+        response = self.choose_slot(slot_title)
 
         if (
             self.active_session().state
@@ -795,10 +736,7 @@ class TestConversationEngineV2(unittest.TestCase):
         # Druga rezervacija istog klijenta.
         response = self.choose_today()
 
-        response = self.choose(
-            response,
-            "10:00 – Marko"
-        )
+        response = self.choose_slot("10:00 – Marko")
 
         # Preskocen je unos imena.
         self.assertEqual(
@@ -832,68 +770,29 @@ class TestConversationEngineV2(unittest.TestCase):
         )
 
 
-    def test_text_confirmation_requires_current_code(self):
-
-        self.prepare_confirmation()
-
-        code = (
-            self.active_session()
-            .context["confirmation_code"]
-        )
-
-        wrong_code = (
-            ("0" if code[0] != "0" else "1")
-            + code[1:]
-        )
-
-        for invalid_text in [
-            "1",
-            "Potvrdi",
-            f"POTVRDI {wrong_code}"
-        ]:
-
-            with self.subTest(text=invalid_text):
-
-                self.send(invalid_text)
-
-                self.assertEqual(
-                    self.active_session().state,
-                    "confirm_booking"
-                )
-
-                self.assertEqual(
-                    self.upcoming_appointments(),
-                    []
-                )
-
-        self.send(
-            f"POTVRDI {code}"
-        )
-
-        self.assertEqual(
-            len(self.upcoming_appointments()),
-            1
-        )
-
-        # Ponovno slanje iste tekstualne potvrde.
-        self.send(
-            f"POTVRDI {code}"
-        )
-
-        self.assertEqual(
-            len(self.upcoming_appointments()),
-            1
-        )
+    def test_text_confirmation_requires_active_offer(self):
+        self.select_salon_a()
+        self.send("Potvrdi")
+        self.assertEqual(self.upcoming_appointments(), [])
+        confirmation = self.prepare_confirmation()
+        self.assertNotIn("confirmation_code", self.active_session().context)
+        self.assertIn("*Potvrdi*", confirmation.text)
+        for invalid in ("1", "POTVRDI ABC12345", "ne potvrdi"):
+            with self.subTest(text=invalid):
+                self.send(invalid)
+                self.assertEqual(self.active_session().state, "confirm_booking")
+                self.assertEqual(self.upcoming_appointments(), [])
+        self.send("  PoTvRdI  ")
+        self.assertEqual(len(self.upcoming_appointments()), 1)
+        self.send("Potvrdi")
+        self.assertEqual(len(self.upcoming_appointments()), 1)
 
 
     def test_old_confirmation_cannot_confirm_new_offer(self):
 
         first = self.prepare_confirmation()
 
-        old_code = (
-            self.active_session()
-            .context["confirmation_code"]
-        )
+        self.assertNotIn("confirmation_code", self.active_session().context)
 
         old_button = next(
             option.id
@@ -905,10 +804,7 @@ class TestConversationEngineV2(unittest.TestCase):
             "Natrag"
         )
 
-        response = self.choose(
-            response,
-            "10:00 – Marko"
-        )
+        response = self.choose_slot("10:00 – Marko")
 
         second = self.send(
             "Ivan Marić"
@@ -929,10 +825,8 @@ class TestConversationEngineV2(unittest.TestCase):
             []
         )
 
-        # Stari kod takodjer mora biti odbijen.
-        self.send(
-            f"POTVRDI {old_code}"
-        )
+        # Obsolete code-based text is no longer a valid confirmation.
+        self.send("POTVRDI ABC12345")
 
         self.assertEqual(
             self.upcoming_appointments(),
@@ -1002,13 +896,9 @@ class TestConversationEngineV2(unittest.TestCase):
             "select_appointment"
         )
 
-        self.assertNotIn(
-            "09:00 – Marko",
-            [
-                option.title
-                for option in response.options
-            ]
-        )
+        self.assertFalse(any(slot.local_start.date() == self.now.date()
+                             and slot.local_start.strftime("%H:%M") == "09:00"
+                             for slot in self.visible_slots().values()))
 
         profile = (
             self.engine.customer_service.find_customer(
@@ -1054,10 +944,7 @@ class TestConversationEngineV2(unittest.TestCase):
             )
         )
 
-        response = self.choose(
-            response,
-            "09:00 – Marko"
-        )
+        response = self.choose_slot("09:00 – Marko")
 
         confirmation = self.send(
             "Ivan Marić"
@@ -1087,91 +974,45 @@ class TestConversationEngineV2(unittest.TestCase):
 
 
     def test_no_available_slots_and_back_navigation(self):
-
+        self.schedule_repo.replace_working_hours(
+            tenant_id=self.tenant_a.id, salon_id=self.salon_a.id,
+            employee_id=self.employee.id, day_of_week=0, intervals=[])
         response = self.start_booking()
-
-        # Marko utorkom nema radno vrijeme.
-        response = self.choose(
-            response,
-            "Sutra, 19.01."
-        )
-
-        self.assertIn(
-            "nema slobodnih termina",
-            response.text
-        )
-
-        self.assertEqual(
-            self.active_session().state,
-            "select_appointment"
-        )
-
-        self.assertEqual(
-            [
-                option.title
-                for option in response.options
-            ],
-            ["Natrag"]
-        )
-
-        response = self.send(
-            "Natrag"
-        )
-
-        self.assertEqual(
-            self.active_session().state,
-            "select_date"
-        )
-
-        self.send(
-            "Natrag"
-        )
-
-        self.assertEqual(
-            self.active_session().state,
-            "select_employee"
-        )
+        self.assertIn("nema slobodnih termina", response.text)
+        self.assertEqual(response.options, ())
+        self.assertEqual(self.active_session().state, "select_appointment")
+        self.assertEqual(self.visible_slots(), {})
+        self.send("0")
+        self.assertEqual(self.active_session().state, "select_employee")
 
 
-    def test_date_pagination(self):
-
-        response = self.start_booking()
-
-        self.assertIn(
-            "Stranica 1 od 2",
-            response.text
-        )
-
-        response = self.choose(
-            response,
-            "Sljedeća stranica"
-        )
-
-        self.assertIn(
-            "Stranica 2 od 2",
-            response.text
-        )
-
-        self.assertIn(
-            "Ponedjeljak, 25.01.",
-            [
-                option.title
-                for option in response.options
-            ]
-        )
-
-        response = self.choose(
-            response,
-            "Prethodna stranica"
-        )
-
-        self.assertIn(
-            "Danas, 18.01.",
-            [
-                option.title
-                for option in response.options
-            ]
-        )
+    def test_seven_day_overview_refresh_and_stale_numbers(self):
+        for weekday in range(5):
+            self.schedule_repo.replace_working_hours(
+                tenant_id=self.tenant_a.id, salon_id=self.salon_a.id,
+                employee_id=self.employee.id, day_of_week=weekday,
+                intervals=[(time(9),time(10))])
+        first = self.start_booking()
+        choices = self.visible_slots()
+        first_days = sorted({slot.local_start.date() for slot in choices.values()})
+        self.assertEqual(len(first_days), 7)
+        self.assertNotIn('Stranica', first.text)
+        self.assertNotIn('dalje', first.text)
+        self.assertIn('osvježi', first.text)
+        self.assertEqual(first_days[0], self.now.date())
+        self.schedule_repo.set_override(
+            tenant_id=self.tenant_a.id, salon_id=self.salon_a.id,
+            employee_id=self.employee.id, target_date=first_days[0], is_day_off=True)
+        self.send('osvježi')
+        refreshed = self.visible_slots()
+        days = sorted({slot.local_start.date() for slot in refreshed.values()})
+        self.assertEqual(len(days), 7)
+        self.assertEqual(days[:6], first_days[1:])
+        self.assertGreater(days[-1], first_days[-1])
+        self.assertTrue(set(choices).isdisjoint(refreshed))
+        self.send(min(choices, key=int))
+        self.assertEqual(self.active_session().state, 'select_appointment')
+        self.assertEqual(set(self.visible_slots()), set(refreshed))
 
     def create_appointments(self, count=1):
         slots = self.engine.availability_service.get_available_slots(
@@ -1260,7 +1101,9 @@ class TestConversationEngineV2(unittest.TestCase):
 
         # Otkazani termin ponovno je dostupan.
         response = self.choose_today()
-        self.assertIn("09:00 – Marko", [option.title for option in response.options])
+        self.assertTrue(any(slot.local_start.date() == self.now.date()
+                            and slot.local_start.strftime("%H:%M") == "09:00"
+                            for slot in self.visible_slots().values()))
 
 
     def test_cancel_selected_appointment(self):

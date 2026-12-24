@@ -304,7 +304,10 @@ class BookingService:
                 service_id=service_id,
                 employee_id=employee_id,
                 start_date=target_date,
-                now=now
+                now=now,
+                # A stored offer must remain bookable if its exact interval
+                # still fits, even when a cancellation changes the packing.
+                exact_start=starts_at if expected_slot is not None else None,
             )
         )
 

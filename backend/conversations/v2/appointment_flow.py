@@ -1,4 +1,3 @@
-from secrets import token_hex
 from messages.date_formatter import format_date
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -70,18 +69,12 @@ class AppointmentFlowMixin:
         local_start = self._appointment_local_start(flow, appointment)
         date_text = format_date(local_start.date(), include_year=True)
         time_text = self._appointment_time(flow, appointment)
-        duration = int(
-            (appointment.ends_at - appointment.starts_at).total_seconds() / 60
-        )
-        price_text = self._format_price(appointment.price, appointment.currency)
 
         return (
             f"📅 Datum: {date_text}\n"
             f"🕒 Vrijeme: {time_text}\n"
             f"✂️ Usluga: {service_name}\n"
             f"👤 Djelatnik: {employee_name}\n"
-            f"⏱️ Trajanje: {duration} min\n"
-            f"💰 Cijena: {price_text}"
         )
 
     def _start_appointment_flow(self, flow, intent: Intent) -> ConversationResponse:
@@ -106,10 +99,14 @@ class AppointmentFlowMixin:
         start = page * self.VIEW_PAGE_SIZE
         visible_appointments = appointments[start:start + self.VIEW_PAGE_SIZE]
 
-        lines = ["📋 *Vaše aktivne rezervacije*", f"📍 Salon: {flow.salon.name}", ""]
+        lines = [
+            "📋 *Moji termini*",
+            f"📍 Salon: *{flow.salon.name}*",
+            ""
+        ]
 
         for index, appointment in enumerate(visible_appointments, start=start + 1):
-            lines.append(f"*Termin {index}*")
+            lines.append(f"*Rezervacija #{index}*")
             lines.append(self._appointment_details(flow, appointment))
             lines.append("")
 
@@ -189,20 +186,18 @@ class AppointmentFlowMixin:
         return self._show_cancellation_confirmation(flow, appointment)
 
     def _show_cancellation_confirmation(self, flow, appointment) -> ConversationResponse:
-        confirmation_code = token_hex(4).upper()
         flow.context = {
             "appointment_id": str(appointment.id),
-            "cancellation_code": confirmation_code,
         }
 
         text = (
-            "📋 *Potvrdite otkazivanje termina*\n\n"
-            f"🏠 Salon: {flow.salon.name}\n"
+            "❌ *Otkazivanje termina*\n\n"
+            f"📍 Salon: *{flow.salon.name}*\n"
             + self._appointment_details(flow, appointment)
             + "\n\nŽelite li otkazati ovaj termin?"
-            "\n\nZa potvrdu pritisnite gumb ili napišite:\n"
-            f"POTVRDI OTKAZIVANJE {confirmation_code}"
+            "\n\nZa potvrdu pritisnite gumb ili napišite *Potvrdi*."
         )
+
         entries = [
             MenuEntry(action="confirm_cancellation", title="Potvrdi otkazivanje"),
             MenuEntry(action="back", title="Natrag"),
@@ -277,12 +272,14 @@ class AppointmentFlowMixin:
             return self._show_main_menu(flow)
 
         if flow.state == ConversationState.CONFIRM_CANCELLATION:
-            code = flow.context.get("cancellation_code")
+            if flow.context.get("cancellation_code") is not None:
+                return self._select_cancellation(
+                    flow, UUID(flow.context["appointment_id"])
+                )
 
-            if code is not None and text.upper().split() == ["POTVRDI", "OTKAZIVANJE", code]:
+            if normalized == "potvrdi":
                 return self._confirm_cancellation(flow)
 
-            # Broj 1 ili obicna rijec "potvrdi" ne mogu otkazati termin.
             return self._repeat_current(flow)
 
         return None

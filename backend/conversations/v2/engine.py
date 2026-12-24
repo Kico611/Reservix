@@ -239,7 +239,8 @@ class ConversationEngine(BookingFlowMixin,AppointmentFlowMixin):
 
     def _show_main_menu(
         self,
-        flow: ConversationFlow
+        flow: ConversationFlow,
+        welcome: bool = False
     ) -> ConversationResponse:
 
         if flow.salon is None:
@@ -252,17 +253,17 @@ class ConversationEngine(BookingFlowMixin,AppointmentFlowMixin):
             MenuEntry(
                 action="intent",
                 value=Intent.BOOK.value,
-                title="Rezerviraj termin"
+                title="✨ Rezerviraj termin"
             ),
             MenuEntry(
                 action="intent",
                 value=Intent.VIEW.value,
-                title="Moji termini"
+                title="📋 Moji termini"
             ),
             MenuEntry(
                 action="intent",
                 value=Intent.CANCEL.value,
-                title="Otkaži termin"
+                title="❌ Otkaži termin"
             )
         ]
 
@@ -272,15 +273,22 @@ class ConversationEngine(BookingFlowMixin,AppointmentFlowMixin):
                 MenuEntry(
                     action="intent",
                     value=Intent.CHANGE_SALON.value,
-                    title="Promijeni salon"
+                    title="🔁 Promijeni salon"
                 )
             )
+
+        if welcome:
+            text = (
+                f"Dobro došli u *{flow.salon.name}*! 👋"
+                "\n\nKako vam možemo pomoći? 😊"
+            )
+        else:
+            text = "Možemo li vam još kako pomoći?"
 
         return self._render_menu(
             flow,
             ConversationState.MAIN_MENU,
-            f"Dobro došli u *{flow.salon.name}*! 👋"
-            "\n\nKako vam možemo pomoći? 😊",
+            text,
             entries
         )
 
@@ -368,10 +376,8 @@ class ConversationEngine(BookingFlowMixin,AppointmentFlowMixin):
             if employee.price is not None:
 
                 description += (
-                    f" | 💰 {employee.price:.2f} ".replace(".", ",")
-                    + ("KM" if flow.salon.currency == "BAM" else flow.salon.currency)
+                    f" | 💰 {self._format_price(employee.price, flow.salon.currency)}"
                 )
-
             entries.append(
                 MenuEntry(
                     action="select_employee",
@@ -436,7 +442,13 @@ class ConversationEngine(BookingFlowMixin,AppointmentFlowMixin):
                 intent
             )
 
-        return self._show_main_menu(flow)
+        return self._show_main_menu(
+            flow,
+            welcome=flow.state in {
+                ConversationState.IDLE,
+                ConversationState.SELECT_SALON
+            }
+        )
 
     def _change_page(
         self,
@@ -720,7 +732,10 @@ class ConversationEngine(BookingFlowMixin,AppointmentFlowMixin):
                 Intent.VIEW
             )
 
-        return self._show_main_menu(flow)
+        return self._show_main_menu(
+            flow,
+            welcome=flow.state == ConversationState.IDLE
+        )
 
     def process(
         self,

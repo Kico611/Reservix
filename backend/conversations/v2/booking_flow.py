@@ -86,10 +86,13 @@ class BookingFlowMixin:
 
         amount = f"{price:.2f}".replace(".", ",")
 
-        if currency == "BAM":
-            currency = "KM"
+        symbols = {
+            "BAM": "KM",
+            "EUR": "€",
+            "RSD": "RSD"
+        }
 
-        return f"{amount} {currency}"
+        return f"{amount} {symbols.get(currency, currency)}"
 
     @staticmethod
     def _format_slot_time(slot) -> str:
@@ -240,7 +243,7 @@ class BookingFlowMixin:
 
         text = (
             "📋 *Potvrdite svoju rezervaciju*\n\n"
-            f"🏠 Salon: {salon.name}\n"
+            f"📍 Salon: {salon.name}\n"
             f"✂️ Usluga: {service.name}\n"
             f"👤 Djelatnik: {slot.employee_name}\n"
             f"📅 Datum: {date_text}\n"
@@ -339,7 +342,7 @@ class BookingFlowMixin:
                 f"👤 Djelatnik: {slot.employee_name}\n"
                 f"📅 Datum: {date_text}\n"
                 f"🕒 Vrijeme: {time_text}\n\n"
-                "Hvala vam na povjerenju. Vidimo se! 😊"
+                "Hvala na povjerenju. Vidimo se! 😊"
             )
         )
 

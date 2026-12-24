@@ -332,12 +332,10 @@ class TestConversationEngineV2(unittest.TestCase):
             4
         )
 
-        self.assertIn(
-            "Promijeni salon",
-            [
-                option.title
-                for option in response.options
-            ]
+        self.assertEqual(
+            [option.title for option in response.options],
+            ["✨ Rezerviraj termin", "📋 Moji termini",
+             "❌ Otkaži termin", "🔁 Promijeni salon"]
         )
 
         preferred = self.preference_repo.get_preferred_salon(
@@ -389,7 +387,7 @@ class TestConversationEngineV2(unittest.TestCase):
 
         response = self.choose(
             main_menu,
-            "Promijeni salon"
+            "🔁 Promijeni salon"
         )
 
         self.assertEqual(
@@ -450,12 +448,9 @@ class TestConversationEngineV2(unittest.TestCase):
             3
         )
 
-        self.assertNotIn(
-            "Promijeni salon",
-            [
-                option.title
-                for option in response.options
-            ]
+        self.assertEqual(
+            [option.title for option in response.options],
+            ["✨ Rezerviraj termin", "📋 Moji termini", "❌ Otkaži termin"]
         )
 
         self.assertIsNone(
@@ -1051,21 +1046,34 @@ class TestConversationEngineV2(unittest.TestCase):
     def test_view_appointments_and_pagination(self):
         self.create_appointments(count=6)
         main_menu = self.select_salon_a()
-        response = self.choose(main_menu, "Moji termini")
+        response = self.choose(main_menu, "📋 Moji termini")
 
         self.assertEqual(self.active_session().state, "view_appointments")
-        self.assertIn("Vaše aktivne rezervacije", response.text)
+        self.assertIn("📋 *Moji termini*", response.text)
+        self.assertIn(f"📍 Salon: *{self.salon_a.name}*", response.text)
         self.assertIn("Stranica 1 od 2", response.text)
-        self.assertIn("20,00 KM", response.text)
-        self.assertIn("*Termin 5*", response.text)
-        self.assertNotIn("*Termin 6*", response.text)
+        for index in range(1, 6):
+            self.assertIn(f"*Rezervacija #{index}*", response.text)
+        self.assertNotIn("*Rezervacija #6*", response.text)
+        self.assertIn("📅 Datum: Ponedjeljak, 18. siječnja", response.text)
+        self.assertIn("🕒 Vrijeme: 09:00", response.text)
+        self.assertIn("✂️ Usluga: Šišanje", response.text)
+        self.assertIn("👤 Djelatnik: Marko", response.text)
+        for hidden in ("Cijena:", "Trajanje:", "20,00 KM", "30 min"):
+            self.assertNotIn(hidden, response.text)
 
         response = self.choose(response, "Sljedeća stranica")
+        self.assertEqual(self.active_session().state, "view_appointments")
         self.assertIn("Stranica 2 od 2", response.text)
-        self.assertIn("*Termin 6*", response.text)
+        self.assertIn("*Rezervacija #6*", response.text)
+        self.assertIn("🕒 Vrijeme: 11:30", response.text)
+        self.assertNotIn("*Rezervacija #5*", response.text)
+        for hidden in ("Cijena:", "Trajanje:", "20,00 KM", "30 min"):
+            self.assertNotIn(hidden, response.text)
 
         response = self.choose(response, "Prethodna stranica")
-        self.assertIn("*Termin 1*", response.text)
+        self.assertIn("*Rezervacija #1*", response.text)
+        self.assertNotIn("*Rezervacija #6*", response.text)
         self.choose(response, "Natrag")
         self.assertEqual(self.active_session().state, "main_menu")
 
@@ -1082,6 +1090,12 @@ class TestConversationEngineV2(unittest.TestCase):
             str(appointment.id)
         )
         self.assertEqual(self.get_appointment_record(appointment.id).status, "confirmed")
+        self.assertNotIn("cancellation_code", self.active_session().context)
+        self.assertIn("❌ *Otkazivanje termina*", response.text)
+        self.assertIn(f"📍 Salon: *{self.salon_a.name}*", response.text)
+        self.assertIn("*Potvrdi*", response.text)
+        self.assertNotIn("Cijena:", response.text)
+        self.assertNotIn("Trajanje:", response.text)
 
         old_button = next(
             option.id for option in response.options
@@ -1126,25 +1140,42 @@ class TestConversationEngineV2(unittest.TestCase):
         self.assertEqual(self.get_appointment_record(appointments[1].id).status, "cancelled")
 
 
-    def test_cancellation_requires_current_code(self):
-        self.create_appointments()
+    def test_text_cancellation_requires_active_confirmation(self):
+        appointment = self.create_appointments()[0]
         self.select_salon_a()
-        self.send("Otkaži")
-        code = self.active_session().context["cancellation_code"]
-        wrong_code = ("0" if code[0] != "0" else "1") + code[1:]
-        invalid_messages = [
-            "1", "Potvrdi", f"POTVRDI {code}",
-            f"POTVRDI OTKAZIVANJE {wrong_code}"
-        ]
-        for text in invalid_messages:
+
+        # Potvrda iz glavnog izbornika ne otkazuje rezervaciju.
+        self.send("Potvrdi")
+        self.assertEqual(self.active_session().state, "main_menu")
+        self.assertEqual(self.get_appointment_record(appointment.id).status, "confirmed")
+
+        response = self.send("Otkaži")
+        self.assertEqual(self.active_session().state, "confirm_cancellation")
+        self.assertNotIn("cancellation_code", self.active_session().context)
+        self.assertIn("*Potvrdi*", response.text)
+
+        for text in ("1", "POTVRDI ABC12345", "POTVRDI OTKAZIVANJE ABC12345", "ne potvrdi"):
             with self.subTest(text=text):
                 self.send(text)
                 self.assertEqual(self.active_session().state, "confirm_cancellation")
+                self.assertEqual(self.active_session().context["appointment_id"], str(appointment.id))
+                self.assertEqual(self.get_appointment_record(appointment.id).status, "confirmed")
                 self.assertEqual(len(self.upcoming_appointments()), 1)
 
-        response = self.send(f"POTVRDI OTKAZIVANJE {code}")
+        response = self.send("  PoTvRdI  ")
         self.assertIn("uspješno otkazan", response.text)
+        self.assertEqual(self.active_session().state, "main_menu")
         self.assertEqual(self.upcoming_appointments(), [])
+        cancelled = self.get_appointment_record(appointment.id)
+        self.assertEqual(cancelled.status, "cancelled")
+        self.assertEqual(cancelled.cancelled_at, self.now)
+
+        # Ponovljena potvrda ne smije ponovno promijeniti rezervaciju.
+        cancelled_at = cancelled.cancelled_at
+        self.now += timedelta(minutes=1)
+        self.send("Potvrdi")
+        self.assertEqual(self.upcoming_appointments(), [])
+        self.assertEqual(self.get_appointment_record(appointment.id).cancelled_at, cancelled_at)
 
 
     def test_stale_cancellation_confirmation(self):
@@ -1156,20 +1187,33 @@ class TestConversationEngineV2(unittest.TestCase):
             option.id for option in first.options
             if option.title == "Potvrdi otkazivanje"
         )
-        old_code = self.active_session().context["cancellation_code"]
+        self.assertNotIn("cancellation_code", self.active_session().context)
         response = self.choose(first, "Natrag")
         second = self.choose(response, "18.01. – 09:30")
+        self.assertEqual(self.active_session().context["appointment_id"], str(appointments[1].id))
+        new_button = next(
+            option.id for option in second.options
+            if option.title == "Potvrdi otkazivanje"
+        )
+        self.assertNotEqual(old_button, new_button)
 
-        self.send(option_id=old_button)
-        self.assertEqual(len(self.upcoming_appointments()), 2)
-        self.send(f"POTVRDI OTKAZIVANJE {old_code}")
-        self.assertEqual(len(self.upcoming_appointments()), 2)
+        for kwargs in ({"option_id": old_button}, {"text": "POTVRDI OTKAZIVANJE ABC12345"}):
+            with self.subTest(**kwargs):
+                self.send(**kwargs)
+                self.assertEqual(self.active_session().state, "confirm_cancellation")
+                self.assertEqual(self.active_session().context["appointment_id"], str(appointments[1].id))
+                self.assertEqual(len(self.upcoming_appointments()), 2)
+                for appointment in appointments:
+                    self.assertEqual(self.get_appointment_record(appointment.id).status, "confirmed")
 
-        self.choose(second, "Potvrdi otkazivanje")
+        self.send(option_id=new_button)
+        self.assertEqual(self.active_session().state, "main_menu")
         self.assertEqual(
             [appointment.id for appointment in self.upcoming_appointments()],
             [appointments[0].id]
         )
+        self.assertEqual(self.get_appointment_record(appointments[0].id).status, "confirmed")
+        self.assertEqual(self.get_appointment_record(appointments[1].id).status, "cancelled")
 
 
     def test_cannot_cancel_another_customers_appointment(self):
@@ -1187,6 +1231,7 @@ class TestConversationEngineV2(unittest.TestCase):
             response = self.choose(response, "Barber Studio Marko")
             self.assertIn("nemate rezervacija", response.text)
             self.send(option_id=owner_button)
+            self.send("Potvrdi")
             self.assertEqual(
                 self.get_appointment_record(appointments[0].id).status,
                 "confirmed"
@@ -1211,19 +1256,65 @@ class TestConversationEngineV2(unittest.TestCase):
     def test_cancellation_from_menu_and_abort(self):
         self.create_appointments()
         main_menu = self.select_salon_a()
-        response = self.choose(main_menu, "Moji termini")
+        response = self.choose(main_menu, "📋 Moji termini")
         response = self.choose(response, "Otkaži termin")
         self.assertEqual(self.active_session().state, "confirm_cancellation")
 
         self.send("Odustani")
         self.assertEqual(self.active_session().state, "main_menu")
+        self.send("Potvrdi")
+        self.assertEqual(self.active_session().state, "main_menu")
         self.assertEqual(len(self.upcoming_appointments()), 1)
 
         response = self.send("Izbornik")
-        response = self.choose(response, "Otkaži termin")
+        response = self.choose(response, "❌ Otkaži termin")
         self.assertEqual(self.active_session().state, "confirm_cancellation")
         self.choose(response, "Potvrdi otkazivanje")
         self.assertEqual(self.upcoming_appointments(), [])
+
+
+    def test_legacy_cancellation_code_requires_fresh_confirmation(self):
+        appointment = self.create_appointments()[0]
+        self.select_salon_a()
+        first = self.send("Otkaži")
+        old_button = next(option.id for option in first.options
+                          if option.title == "Potvrdi otkazivanje")
+        conversation = self.active_session()
+        conversation.context = {**conversation.context, "cancellation_code": "ABC12345"}
+        self.session.flush()
+
+        refreshed = self.send("Potvrdi")
+        self.assertEqual(self.active_session().state, "confirm_cancellation")
+        self.assertNotIn("cancellation_code", self.active_session().context)
+        self.assertEqual(self.active_session().context["appointment_id"], str(appointment.id))
+        self.assertIn("*Potvrdi*", refreshed.text)
+        self.assertEqual(self.get_appointment_record(appointment.id).status, "confirmed")
+        self.assertNotIn(old_button, [option.id for option in refreshed.options])
+        self.send(option_id=old_button)
+        self.assertEqual(self.get_appointment_record(appointment.id).status, "confirmed")
+        self.send("Potvrdi")
+        self.assertEqual(self.get_appointment_record(appointment.id).status, "cancelled")
+        self.assertEqual(self.upcoming_appointments(), [])
+
+
+    def test_legacy_booking_code_requires_fresh_confirmation(self):
+        first = self.prepare_confirmation()
+        old_button = next(option.id for option in first.options
+                          if option.title == "Potvrdi rezervaciju")
+        conversation = self.active_session()
+        conversation.context = {**conversation.context, "confirmation_code": "ABC12345"}
+        self.session.flush()
+
+        refreshed = self.send("Potvrdi")
+        self.assertEqual(self.active_session().state, "confirm_booking")
+        self.assertNotIn("confirmation_code", self.active_session().context)
+        self.assertIn("*Potvrdi*", refreshed.text)
+        self.assertEqual(self.upcoming_appointments(), [])
+        self.assertNotIn(old_button, [option.id for option in refreshed.options])
+        self.send(option_id=old_button)
+        self.assertEqual(self.upcoming_appointments(), [])
+        self.send("Potvrdi")
+        self.assertEqual(len(self.upcoming_appointments()), 1)
 
 
 if __name__ == "__main__":

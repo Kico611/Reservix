@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 
 from models import Salon
 
+from repositories.postgres import EmployeeRepository
 from repositories.postgres import (
     ChannelRepository,
     SessionRepository,
@@ -112,6 +113,8 @@ class ConversationEngine(BookingFlowMixin,AppointmentFlowMixin):
             self.service_repo = ServiceRepository(
                 session
             )
+
+            self.employee_repo = EmployeeRepository(session)
 
             self.customer_service = CustomerService(
                 session,
@@ -484,6 +487,12 @@ class ConversationEngine(BookingFlowMixin,AppointmentFlowMixin):
                 page=page
             )
             
+        if flow.state == ConversationState.SELECT_CANCELLATION:
+            return self._show_cancellations(flow, page=page, auto_select=False)
+
+        if flow.state == ConversationState.VIEW_APPOINTMENTS:
+            return self._show_appointments(flow, page=page)
+
         return self._show_main_menu(flow)
 
     def _go_back(
@@ -522,6 +531,9 @@ class ConversationEngine(BookingFlowMixin,AppointmentFlowMixin):
 
             return self._show_slots(flow)
 
+        if flow.state == ConversationState.CONFIRM_CANCELLATION:
+            return self._show_cancellations(flow, auto_select=False)
+
         return self._show_main_menu(flow)
 
     def _handle_selection(
@@ -551,6 +563,10 @@ class ConversationEngine(BookingFlowMixin,AppointmentFlowMixin):
         
         if booking_response is not None:
           return booking_response
+
+        appointment_response = self._handle_appointment_selection(flow, selected)
+        if appointment_response is not None:
+            return appointment_response
 
         if (
             action == "intent"
@@ -874,6 +890,10 @@ class ConversationEngine(BookingFlowMixin,AppointmentFlowMixin):
         if booking_response is not None:
 
             return booking_response
+
+        appointment_response = self._handle_appointment_text(flow, message)
+        if appointment_response is not None:
+            return appointment_response
 
         menu = flow.context.get("menu")
 

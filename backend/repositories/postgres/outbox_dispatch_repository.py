@@ -1,0 +1,141 @@
+from copy import deepcopy
+from dataclasses import dataclass
+from datetime import timedelta
+from uuid import UUID, uuid4
+
+from sqlalchemy import func, select, update
+from sqlalchemy.orm import Session, aliased
+
+from models.outbound_message import OutboundMessage
+from repositories.postgres.channel_repository import ChannelRepository
+from integrations.whatsapp.v2.contracts import ChannelConfig, WhatsAppRecipient
+
+
+@dataclass(frozen=True)
+class ClaimedMessage:
+    id: int
+    token: UUID
+    attempts: int
+    channel: ChannelConfig
+    recipient: WhatsAppRecipient
+    payload: dict
+
+
+class OutboxDispatchRepository:
+    """Short DB transactions only; the caller owns commit/rollback."""
+
+    def __init__(self, session: Session):
+        self.session = session
+
+    def claim_next(self, *, lease_seconds: int = 120,
+                   channel_id: UUID | None = None) -> ClaimedMessage | None:
+        if lease_seconds <= 0:
+            raise ValueError("Lease must be positive")
+        row = OutboundMessage
+        older = aliased(OutboundMessage)
+        # An earlier pending (even in backoff) or sending row blocks
+        # later rows for this recipient, but not other recipients.
+        blocked = select(older.id).where(
+            older.channel_id == row.channel_id,
+            older.recipient_type == row.recipient_type,
+            older.recipient_value == row.recipient_value,
+            older.id < row.id,
+            older.status.in_(("pending", "sending")),
+        ).correlate(row).exists()
+        stmt = select(row).where(
+            row.status == "pending",
+            row.available_at <= func.clock_timestamp(),
+            ~blocked,
+        )
+        if channel_id is not None:
+            stmt = stmt.where(row.channel_id == channel_id)
+        message = self.session.scalars(
+            stmt.order_by(row.id).limit(1).with_for_update(skip_locked=True, of=row)
+            .execution_options(populate_existing=True)
+        ).one_or_none()
+        if message is None:
+            return None
+        channel = ChannelRepository(self.session).get_by_id(message.channel_id)
+        if channel is None:
+            raise RuntimeError("Missing outbox channel")
+        now = self.session.scalar(select(func.clock_timestamp()))
+        token = uuid4()
+        message.status = "sending"
+        message.attempts += 1
+        message.claim_token = token
+        message.lease_expires_at = now + timedelta(seconds=lease_seconds)
+        message.updated_at = now
+        self.session.flush()
+        return ClaimedMessage(
+            id=message.id, token=token, attempts=message.attempts,
+            channel=ChannelConfig(
+                id=channel.id, provider=channel.provider,
+                provider_channel_id=channel.provider_channel_id,
+                credential_ref=channel.credential_ref, status=channel.status,
+            ),
+            recipient=WhatsAppRecipient(message.recipient_type, message.recipient_value),
+            payload=deepcopy(message.payload),
+        )
+
+    def _finish(self, claim: ClaimedMessage, *, status: str,
+                error_code: str | None = None, provider_id: str | None = None,
+                retry_seconds: int = 0) -> bool:
+        now = func.clock_timestamp()
+        values = dict(
+            status=status, claim_token=None, lease_expires_at=None,
+            last_error_code=error_code, updated_at=now,
+            sent_at=now if status == "sent" else None,
+            provider_outbound_message_id=provider_id,
+        )
+        if status == "pending":
+            values["available_at"] = now + timedelta(seconds=retry_seconds)
+        stmt = update(OutboundMessage).where(
+            OutboundMessage.id == claim.id,
+            OutboundMessage.status == "sending",
+            OutboundMessage.claim_token == claim.token,
+            OutboundMessage.lease_expires_at > now,
+        ).values(**values).returning(OutboundMessage.id)
+        return self.session.execute(stmt).scalar_one_or_none() is not None
+
+    def mark_sent(self, claim: ClaimedMessage, provider_id: str) -> bool:
+        if not isinstance(provider_id, str) or not 1 <= len(provider_id) <= 255:
+            raise ValueError("Invalid provider message ID")
+        return self._finish(claim, status="sent", provider_id=provider_id)
+
+    def mark_failed(self, claim: ClaimedMessage, error_code: str) -> bool:
+        return self._finish(claim, status="failed", error_code=error_code)
+
+    def mark_unknown(self, claim: ClaimedMessage, error_code: str) -> bool:
+        return self._finish(claim, status="unknown", error_code=error_code)
+
+    def schedule_retry(self, claim: ClaimedMessage, *, delay_seconds: int,
+                       error_code: str) -> bool:
+        if delay_seconds <= 0:
+            raise ValueError("Retry delay must be positive")
+        return self._finish(claim, status="pending", error_code=error_code,
+                            retry_seconds=delay_seconds)
+
+    def recover_expired(self, *, limit: int = 100,
+                        channel_id: UUID | None = None) -> int:
+        if limit <= 0:
+            raise ValueError("Recovery limit must be positive")
+        row = OutboundMessage
+        stmt = select(row.id).where(
+            row.status == "sending", row.lease_expires_at <= func.clock_timestamp(),
+        )
+        if channel_id is not None:
+            stmt = stmt.where(row.channel_id == channel_id)
+        ids = list(self.session.scalars(
+            stmt.order_by(row.lease_expires_at, row.id).limit(limit)
+            .with_for_update(skip_locked=True, of=row)
+        ))
+        if not ids:
+            return 0
+        result = self.session.execute(update(row).where(
+            row.id.in_(ids), row.status == "sending",
+            row.lease_expires_at <= func.clock_timestamp(),
+        ).values(
+            status="unknown", claim_token=None, lease_expires_at=None,
+            last_error_code="lease_expired", updated_at=func.clock_timestamp(),
+        ).returning(row.id))
+        return len(result.scalars().all())

@@ -1,5 +1,22 @@
 from dataclasses import dataclass
 from uuid import UUID
+from datetime import datetime
+from typing import Callable
+
+from conversations.v2.booking_flow import (
+    BookingFlowMixin,
+)
+from conversations.v2.appointment_flow import (
+    AppointmentFlowMixin,
+)
+
+from services.postgres import (
+    CustomerService,
+)
+
+from services.postgres.booking_service import (
+    utc_now,
+)
 
 from sqlalchemy.orm import Session
 
@@ -68,27 +85,44 @@ class ConversationFlow:
         )
 
 
-class ConversationEngine:
+class ConversationEngine(BookingFlowMixin,AppointmentFlowMixin):
 
     SESSION_TIMEOUT = 600
 
-    def __init__(self, session: Session):
+    def __init__(
+            self,
+            session: Session,
+            clock: Callable[[], datetime] = utc_now
+            ):
 
-        self.channel_repo = ChannelRepository(
-            session
-        )
+            self.clock = clock
 
-        self.session_repo = SessionRepository(
-            session
-        )
+            self.channel_repo = ChannelRepository(
+                session
+            )
 
-        self.preference_repo = SalonPreferenceRepository(
-            session
-        )
+            self.session_repo = SessionRepository(
+                session
+            )
 
-        self.service_repo = ServiceRepository(
-            session
-        )
+            self.preference_repo = SalonPreferenceRepository(
+                session
+            )
+
+            self.service_repo = ServiceRepository(
+                session
+            )
+
+            self.customer_service = CustomerService(
+                session,
+                clock=clock
+            )
+
+            self.availability_service = (
+                self.customer_service
+                .booking_service
+                .availability_service
+            )
 
     def _save(
         self,
@@ -366,58 +400,6 @@ class ConversationEngine:
             page=page
         )
 
-    def _start_date_selection(
-        self,
-        flow: ConversationFlow
-    ) -> ConversationResponse:
-
-        flow.state = (
-            ConversationState.SELECT_DATE
-        )
-
-        flow.context.pop("menu", None)
-
-        self._save(flow)
-
-        # Sljedeci korak implementacije:
-        # odabir datuma i AvailabilityService.
-
-        return ConversationResponse(
-            text="Odaberite željeni datum."
-        )
-
-    def _start_appointment_flow(
-        self,
-        flow: ConversationFlow,
-        intent: Intent
-    ) -> ConversationResponse:
-
-        flow.context = {}
-
-        if intent == Intent.CANCEL:
-
-            flow.state = (
-                ConversationState.SELECT_CANCELLATION
-            )
-
-        else:
-
-            flow.state = (
-                ConversationState.VIEW_APPOINTMENTS
-            )
-
-        self._save(flow)
-
-        # Privremena razvojna granica.
-        # Sljedeci korak povezuje CustomerService.
-
-        return ConversationResponse(
-            text=(
-                "Pregled i otkazivanje termina "
-                "još nisu povezani u ovoj razvojnoj fazi."
-            )
-        )
-
     def _dispatch_intent(
         self,
         flow: ConversationFlow,
@@ -490,7 +472,18 @@ class ConversationEngine:
                 flow,
                 page=page
             )
+        if flow.state == ConversationState.SELECT_DATE:
+            return self._show_dates(
+            flow,
+            page=page
+        )
 
+        if flow.state == ConversationState.SELECT_APPOINTMENT:
+            return self._show_slots(
+                flow,
+                page=page
+            )
+            
         return self._show_main_menu(flow)
 
     def _go_back(
@@ -513,6 +506,21 @@ class ConversationEngine:
         if flow.state == ConversationState.SELECT_EMPLOYEE:
 
             return self._show_services(flow)
+        
+        if flow.state == ConversationState.SELECT_DATE:
+
+            return self._show_employees(flow)
+
+        if flow.state == ConversationState.SELECT_APPOINTMENT:
+
+            return self._show_dates(flow)
+
+        if flow.state in {
+            ConversationState.ENTER_CUSTOMER_NAME,
+            ConversationState.CONFIRM_BOOKING
+        }:
+
+            return self._show_slots(flow)
 
         return self._show_main_menu(flow)
 
@@ -535,6 +543,14 @@ class ConversationEngine:
         if action == "back":
 
             return self._go_back(flow)
+        
+        booking_response = self._handle_booking_selection(
+                flow,
+                selected
+            )
+        
+        if booking_response is not None:
+          return booking_response
 
         if (
             action == "intent"
@@ -670,6 +686,9 @@ class ConversationEngine:
                 ),
                 options=response.options
             )
+        if flow.state == ConversationState.ENTER_CUSTOMER_NAME:
+
+          return self._ask_customer_name(flow)
 
         if flow.state == ConversationState.SELECT_DATE:
 
@@ -847,6 +866,14 @@ class ConversationEngine:
                     flow,
                     intent
                 )
+        booking_response = self._handle_booking_text(
+                flow,
+                message
+            )
+
+        if booking_response is not None:
+
+            return booking_response
 
         menu = flow.context.get("menu")
 

@@ -1,5 +1,7 @@
 import re
 
+from core.webhook_security import db_safe_text
+
 from datetime import datetime, timezone
 
 from integrations.whatsapp.v2.contracts import (
@@ -105,7 +107,7 @@ class WhapiWebhookParser:
         max_length: int
     ) -> str | None:
 
-        if not isinstance(value, str):
+        if not db_safe_text(value):
             return None
 
         value = value.strip()

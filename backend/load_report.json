@@ -1,0 +1,109 @@
+{
+  "profile": "load",
+  "configuration": {
+    "channels": 10,
+    "users_per_channel": 100,
+    "booking_contenders": 8,
+    "outbox_per_channel": 40,
+    "concurrency": 16,
+    "drain_seconds": 120
+  },
+  "stages": {
+    "webhook": {
+      "operations": 1100,
+      "outcomes": {
+        "http_200": 1100
+      },
+      "wall_seconds": 51.886,
+      "operations_per_second": 21.2,
+      "latency_ms": {
+        "p50": 423.142,
+        "p95": 2794.852,
+        "p99": 3034.072
+      },
+      "max_ms": 4582.888,
+      "unique_accepted": 1000,
+      "processed": 1000,
+      "duplicates": 100,
+      "ignored": 0,
+      "db_processed": 1000,
+      "db_outbox": 1000,
+      "db_sessions": 1000,
+      "passed": true
+    },
+    "booking_contention": {
+      "operations": 80,
+      "outcomes": {
+        "confirmed": 10,
+        "slot_unavailable": 70
+      },
+      "wall_seconds": 2.328,
+      "operations_per_second": 34.37,
+      "latency_ms": {
+        "p50": 129.799,
+        "p95": 2282.143,
+        "p99": 2293.02
+      },
+      "max_ms": 2293.02,
+      "confirmed_per_salon": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "db_appointments": 10,
+      "db_customers": 10,
+      "db_identities": 10,
+      "passed": true
+    },
+    "outbox": {
+      "queued": 400,
+      "status_counts": {
+        "sent": 400
+      },
+      "fake_gateway_calls": 400,
+      "sent_per_channel": [
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40
+      ],
+      "timed_out": false,
+      "worker_errors": {},
+      "wall_seconds": 11.936,
+      "sent_per_second": 33.51,
+      "worker_ticks": {
+        "operations": 400,
+        "outcomes": {
+          "worked": 400
+        },
+        "wall_seconds": 11.936,
+        "operations_per_second": 33.51,
+        "latency_ms": {
+          "p50": 211.722,
+          "p95": 271.057,
+          "p99": 343.515
+        },
+        "max_ms": 2347.906
+      },
+      "accepted_receipts": 400,
+      "sent_receipts": 400,
+      "sent_with_one_attempt": 400,
+      "passed": true
+    }
+  },
+  "database": "reservix_load_2846aaccc5b4",
+  "passed": true
+}

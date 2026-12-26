@@ -1,4 +1,4 @@
-import json
+from core.webhook_security import strict_json_loads
 
 from uuid import UUID
 
@@ -75,7 +75,7 @@ async def read_payload(request: Request) -> dict:
 
     try:
 
-        payload = json.loads(body)
+        payload = strict_json_loads(body)
 
     except (
         ValueError,
@@ -133,9 +133,9 @@ def create_webhook_v2_router(
         request: Request
     ):
 
-        supplied_secret = request.headers.get(
-            WEBHOOK_SECRET_HEADER
-        )
+        supplied_secrets = request.headers.getlist(WEBHOOK_SECRET_HEADER)
+        # Do not let proxies and the application choose different credentials.
+        supplied_secret = supplied_secrets[0] if len(supplied_secrets) == 1 else None
 
         # Provjera autentifikacije prije
         # pristupa bazi i obrade JSON-a.

@@ -22,6 +22,7 @@ class Base(DeclarativeBase):
 engine = create_engine(
     get_database_url(),
     pool_pre_ping=True,
+    hide_parameters=True,  # Do not print bound customer data in SQLAlchemy errors.
     pool_size=5,
     max_overflow=10,
     pool_timeout=30

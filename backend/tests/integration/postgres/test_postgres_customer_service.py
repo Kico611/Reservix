@@ -699,6 +699,47 @@ class TestCustomerServiceIntegration(unittest.TestCase):
 
         self.assertFalse(updated.requires_name)
 
+    def test_security_cross_tenant_cancellation_by_known_uuid(self):
+        from services.postgres import AppointmentNotFoundError
+        from models import Appointment
+        victim = self.book(full_name="Victim Customer")
+        other_scope = {**self.sender_scope, "tenant_id": self.tenant_b.id,
+                       "salon_id": self.salon_b.id}
+        own = self.customer_service.book_for_sender(**other_scope,
+            expected_slot=self.offer(other_tenant=True), full_name="Other Customer")
+        with self.assertRaises(AppointmentNotFoundError):
+            self.customer_service.cancel_for_sender(**other_scope, appointment_id=victim.id)
+        self.assertEqual(self.session.get(Appointment, victim.id).status, "confirmed")
+        self.assertEqual([a.id for a in self.customer_service.get_upcoming_appointments(**other_scope)], [own.id])
+
+    def test_security_cross_salon_and_unlinked_channel(self):
+        from services.postgres import CustomerChannelUnavailableError
+        victim = self.book(full_name="Victim Customer")
+        for overrides in ({"salon_id": self.salon_b.id},
+                          {"channel_id": self.other_channel.id}):
+            scope = {**self.sender_scope, **overrides}
+            with self.subTest(overrides=overrides):
+                with self.assertRaises(CustomerChannelUnavailableError):
+                    self.customer_service.get_upcoming_appointments(**scope)
+                with self.assertRaises(CustomerChannelUnavailableError):
+                    self.customer_service.cancel_for_sender(**scope, appointment_id=victim.id)
+        self.assertEqual([a.id for a in self.customer_service.get_upcoming_appointments(**self.sender_scope)], [victim.id])
+
+    def test_security_sql_metacharacters_are_data(self):
+        from sqlalchemy import select, func
+        from models import Customer
+        # Legitimate punctuation must not be interpreted as SQL or change another row.
+        name = "O'Connor; -- Test"
+        first = self.book(full_name=name)
+        second_scope = {**self.sender_scope, "sender": "987654321@lid"}
+        second = self.customer_service.book_for_sender(**second_scope,
+            expected_slot=self.offer(10), full_name="Second Customer")
+        self.assertNotEqual(first.customer_id, second.customer_id)
+        self.assertEqual(self.customer_service.find_customer(**self.sender_scope).full_name, name)
+        self.assertEqual(self.customer_service.find_customer(**second_scope).full_name, "Second Customer")
+        self.assertEqual(self.session.scalar(select(func.count()).select_from(Customer)
+            .where(Customer.tenant_id == self.tenant_a.id)), 2)
+
     def test_customer_service_does_not_commit(self):
 
         from core.database import SessionLocal

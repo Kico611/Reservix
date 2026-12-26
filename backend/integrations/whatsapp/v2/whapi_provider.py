@@ -2,6 +2,8 @@ import re
 
 import httpx
 
+from integrations.whatsapp.v2.whapi_status_parser import valid_provider_id
+
 from integrations.whatsapp.v2.contracts import (
     WhatsAppRecipient,
     MessageOption,
@@ -221,7 +223,7 @@ class WhapiProvider:
         message_id = message.get("id")
         status = message.get("status")
 
-        if not isinstance(message_id, str) or not message_id:
+        if not valid_provider_id(message_id):
 
             raise MessageDeliveryUnknownError(
                 "Missing provider message ID"

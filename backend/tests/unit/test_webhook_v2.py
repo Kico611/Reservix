@@ -416,6 +416,70 @@ class TestWebhookV2(unittest.TestCase):
         self.assertEqual(response.headers["Retry-After"], "17")
         self.processor.process_status_batch.assert_not_called()
 
+    def test_security_duplicate_auth_header_rejected_before_database(self):
+        for duplicate in (self.secret, "b" * 43):
+            with self.subTest(duplicate_matches=duplicate == self.secret):
+                response = self.client.post(self.url, json=self.payload(), headers=[
+                    ("X-Reservix-Webhook-Secret", self.secret),
+                    ("X-Reservix-Webhook-Secret", duplicate),
+                ])
+                self.assertEqual(response.status_code, 401)
+        self.processor.get_channel.assert_not_called()
+        self.processor.process_batch.assert_not_called()
+
+    def test_security_ambiguous_json_rejected(self):
+        import json
+        valid = json.dumps(self.payload())
+        duplicate = valid.replace('"channel_id": "TEST-CHANNEL"',
+            '"channel_id": "OTHER", "channel_id": "TEST-CHANNEL"', 1)
+        nested = valid.replace('"body": "Zelim termin"',
+            '"body": "other", "body": "Zelim termin"', 1)
+        for body in (duplicate.encode(), nested.encode(),
+                     b'{"value":NaN}', b'{"value":1e999}', b'{"value":"\xff"}'):
+            with self.subTest(body=body):
+                response = self.client.post(self.url, content=body, headers={
+                    **self.headers, "Content-Type": "application/json"})
+                self.assertEqual(response.status_code, 400)
+        self.processor.process_batch.assert_not_called()
+        self.processor.process_status_batch.assert_not_called()
+
+    def test_security_invalid_database_text_is_ignored(self):
+        import json
+        from services.postgres.webhook_processor import WebhookProcessingResult
+        self.processor.process_batch.return_value = WebhookProcessingResult(processed=0, duplicates=0)
+        for text in ("Ivan\x00Maric", "Ivan\ud800Maric"):
+            with self.subTest(text=repr(text)):
+                payload = self.payload()
+                payload["messages"][0]["text"]["body"] = text
+                response = self.client.post(self.url, content=json.dumps(payload).encode(), headers={
+                    **self.headers, "Content-Type": "application/json"})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()["ignored"], 1)
+                self.assertEqual(self.processor.process_batch.call_args.kwargs["messages"], ())
+
+    def test_security_valid_unicode_and_sender_scope(self):
+        payload = self.payload()
+        raw = payload["messages"][0]
+        raw["text"]["body"] = "Želim termin ✂️\nHvala!"
+        raw["from"] = "38763999999@s.whatsapp.net"
+        raw["context"] = {"quoted_id": "some-other-message"}
+        response = self.client.post(self.url, json=payload, headers=self.headers)
+        self.assertEqual(response.status_code, 200)
+        message = self.processor.process_batch.call_args.kwargs["messages"][0]
+        self.assertEqual(message.sender.identifier_value, "+38763123456")
+        self.assertEqual(message.text, raw["text"]["body"])
+
+    def test_security_group_and_outbound_messages_never_reach_handler(self):
+        from services.postgres.webhook_processor import WebhookProcessingResult
+        self.processor.process_batch.return_value = WebhookProcessingResult(processed=0, duplicates=0)
+        for fields in ({"chat_id": "123456@g.us"}, {"from_me": True}, {"from_me": 0}):
+            payload = self.payload()
+            payload["messages"][0].update(fields)
+            response = self.client.post(self.url, json=payload, headers=self.headers)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()["ignored"], 1)
+            self.assertEqual(self.processor.process_batch.call_args.kwargs["messages"], ())
+
     def test_processing_failure(self):
 
         self.processor.process_batch.side_effect = (

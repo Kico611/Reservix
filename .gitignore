@@ -1,20 +1,25 @@
-# Secrets
+# Secrets and local configuration
 .env
 .env.*
 !.env.example
 serviceAccountKey.json
+*.pem
+*.key
 
-# Node.js
+# Node
 node_modules/
 dist/
 
 # Python
 __pycache__/
-*.pyc
+*.py[cod]
 .venv/
 venv/
-*.py[cod]
 .pytest_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
 
 # IDE
 .history/
@@ -22,11 +27,6 @@ venv/
 .vscode/
 .idea/
 
-# Virtual environments
-venv/
-.venv/
-
-# Environment variables
-.env
-.env.*
-!.env.example
+# Local one-off Reservix migration/patch and sandbox scripts
+/apply_*.py
+/backend/test_existing_pro_sandbox*.py

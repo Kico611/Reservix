@@ -2,9 +2,8 @@ fastapi
 uvicorn
 firebase-admin
 python-dotenv
-apscheduler
 httpx
 SQLAlchemy>=2.0,<3
 psycopg[binary]>=3.2,<4
 alembic>=1.14,<2
-tzdatacd
+tzdata

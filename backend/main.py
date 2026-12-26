@@ -12,6 +12,7 @@ from starlette.concurrency import run_in_threadpool
 
 from api.webhook_v2 import create_webhook_v2_router
 from core.config import CORS_ORIGINS, LOG_LEVEL
+from core.logging_config import setup_logging
 from core.database import SessionLocal, engine
 from integrations.whatsapp.v2.credentials import EnvironmentCredentialResolver
 from integrations.whatsapp.v2.gateway import WhatsAppGateway
@@ -53,7 +54,7 @@ def create_app() -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        logging.basicConfig(level=LOG_LEVEL.upper())
+        setup_logging(LOG_LEVEL)
         app.state.outbox_enabled = False
         app.state.worker_task = None
         app.state.reminder_task = None

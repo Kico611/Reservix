@@ -1,0 +1,35 @@
+# Deny by default; only runtime source and migration files are needed.
+**
+!requirements.txt
+!Dockerfile
+!alembic.ini
+!main.py
+!api/
+!api/**
+!conversations/
+!conversations/**
+!core/
+!core/**
+!integrations/
+!integrations/**
+!messages/
+!messages/**
+!models/
+!models/**
+!repositories/
+!repositories/**
+!services/
+!services/**
+!alembic/
+!alembic/**
+
+# Even inside an allowed source directory, exclude credentials and caches.
+**/.env
+**/.env.*
+**/serviceAccountKey.json
+**/*.json
+**/*.pem
+**/*.key
+**/__pycache__
+**/*.pyc
+**/*.pyo

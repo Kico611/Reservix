@@ -408,6 +408,14 @@ class TestWebhookV2(unittest.TestCase):
         response = self.client.post(self.url, json=self.status_payload(), headers=self.headers)
         self.assertEqual(response.status_code, 500)
 
+    def test_channel_rate_limit_retry_after(self):
+        from core.rate_limit_policy import InboundRateLimited
+        self.processor.process_batch.side_effect = InboundRateLimited(17)
+        response = self.client.post(self.url, json=self.payload(), headers=self.headers)
+        self.assertEqual(response.status_code, 429)
+        self.assertEqual(response.headers["Retry-After"], "17")
+        self.processor.process_status_batch.assert_not_called()
+
     def test_processing_failure(self):
 
         self.processor.process_batch.side_effect = (

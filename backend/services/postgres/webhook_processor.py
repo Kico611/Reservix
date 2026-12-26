@@ -22,6 +22,8 @@ from repositories.postgres import (
 from integrations.whatsapp.v2.whapi_status_parser import StatusReceipt
 from repositories.postgres.delivery_receipt_repository import DeliveryReceiptRepository
 from repositories.postgres.inbound_freshness_repository import InboundFreshnessRepository
+from repositories.postgres.rate_limit_repository import RateLimitRepository
+from core.rate_limit_policy import InboundRateLimited, inbound_channel_quota, sender_quota
 
 
 MessageHandler = Callable[
@@ -95,7 +97,25 @@ class WebhookProcessor:
         channel: ChannelConfig,
         message: IncomingMessage
     ) -> bool:
+        if message.channel_id != channel.id:
+            raise ValueError("Message belongs to another channel")
+        self._admit_batch(channel, 1)
         return self._process_message(channel=channel, message=message) == "processed"
+
+    def _admit_batch(self, channel, count):
+        if not count:
+            return
+        # Charge authenticated traffic including duplicate/stale events. A
+        # separate short transaction avoids serializing business work by channel.
+        with self.session_factory.begin() as session:
+            current = self._load_channel(session, channel.id)
+            if (current is None or current.status != "active"
+                    or current.provider != channel.provider
+                    or current.provider_channel_id != channel.provider_channel_id):
+                raise ChannelUnavailableError("WhatsApp channel is unavailable")
+            delay = RateLimitRepository(session).consume((inbound_channel_quota(channel.id),), cost=count)
+            if delay:
+                raise InboundRateLimited(delay)
 
     def _process_message(self, *, channel: ChannelConfig, message: IncomingMessage) -> str:
 
@@ -138,7 +158,16 @@ class WebhookProcessor:
                 return "duplicate"
 
             freshness = InboundFreshnessRepository(session)
-            reason = freshness.check(message, clock=self.clock)
+            # Roll back the watermark if a fresh message is suppressed by the
+            # sender budget. The outer dedup claim is retained and marked ignored.
+            with session.begin_nested() as decision:
+                reason = freshness.check(message, clock=self.clock)
+                if reason is None:
+                    quota = sender_quota(channel.id, message.sender.identifier_type,
+                                         message.sender.identifier_value)
+                    if RateLimitRepository(session).consume((quota,)):
+                        decision.rollback()
+                        reason = "rate_limited"
             if reason is not None:
                 freshness.mark_ignored(message, reason)
                 return "ignored"
@@ -180,6 +209,9 @@ class WebhookProcessor:
         messages: tuple[IncomingMessage, ...]
     ) -> WebhookProcessingResult:
 
+        if any(message.channel_id != channel.id for message in messages):
+            raise ValueError("Message belongs to another channel")
+        self._admit_batch(channel, len(messages))
         processed = duplicates = ignored = 0
         for message in messages:
             outcome = self._process_message(channel=channel, message=message)

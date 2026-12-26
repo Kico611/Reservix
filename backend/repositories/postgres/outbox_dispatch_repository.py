@@ -12,6 +12,8 @@ from repositories.postgres.channel_circuit_repository import ChannelCircuitRepos
 from repositories.postgres.channel_repository import ChannelRepository
 from integrations.whatsapp.v2.contracts import ChannelConfig, WhatsAppRecipient
 from core.outbox_expiration_policy import LEGACY_TTL
+from core.rate_limit_policy import outbound_quotas
+from repositories.postgres.rate_limit_repository import RateLimitRepository
 
 
 @dataclass(frozen=True)
@@ -81,6 +83,29 @@ class OutboxDispatchRepository:
             # No HTTP has happened for this claim. Requeue only here, never an unknown outcome.
             self._finish(claim, status="pending", error_code="channel_hold_before_send", retry_seconds=1)
             return False
+        delay = RateLimitRepository(self.session).consume(outbound_quotas(claim.channel.id, channel.provider))
+        if delay:
+            # No HTTP occurred. Local backpressure is not a delivery attempt or circuit failure.
+            self._finish(claim, status="pending", error_code="local_rate_limit",
+                         retry_seconds=delay, release_attempt=True)
+            return False
+        # The quota row may have been locked by another worker. Recheck the
+        # deadline, lease and channel after waiting for the budget, before HTTP.
+        now = self.session.scalar(select(func.clock_timestamp()))
+        if message.lease_expires_at <= now:
+            return False
+        if deadline <= now:
+            self._finish(claim, status="expired", error_code="message_expired")
+            return False
+        self.session.refresh(channel)
+        if (channel.provider, channel.provider_channel_id, channel.credential_ref) != (
+                claim.channel.provider, claim.channel.provider_channel_id, claim.channel.credential_ref):
+            self._finish(claim, status="failed", error_code="channel_configuration_changed")
+            return False
+        if channel.status != "active" or ChannelCircuitRepository(self.session).is_blocked(claim.channel.id):
+            self._finish(claim, status="pending", error_code="channel_hold_before_send",
+                         retry_seconds=1, release_attempt=True)
+            return False
         return True
 
     def claim_next(self, *, lease_seconds: int = 120,
@@ -140,7 +165,7 @@ class OutboxDispatchRepository:
 
     def _finish(self, claim: ClaimedMessage, *, status: str,
                 error_code: str | None = None, provider_id: str | None = None,
-                retry_seconds: int = 0) -> bool:
+                retry_seconds: int = 0, release_attempt: bool = False) -> bool:
         now = func.clock_timestamp()
         values = dict(
             status=status, claim_token=None, lease_expires_at=None,
@@ -150,6 +175,10 @@ class OutboxDispatchRepository:
         )
         if status == "pending":
             values["available_at"] = now + timedelta(seconds=retry_seconds)
+        if release_attempt:
+            if status != "pending":
+                raise ValueError("Only an unsent deferred claim can release an attempt")
+            values["attempts"] = OutboundMessage.attempts - 1
         stmt = update(OutboundMessage).where(
             OutboundMessage.id == claim.id,
             OutboundMessage.status == "sending",

@@ -65,3 +65,6 @@ __all__.append("ChannelHealthIncident")
 
 from models.inbound_message_watermark import InboundMessageWatermark
 __all__.append("InboundMessageWatermark")
+
+from models.rate_limit_bucket import RateLimitBucket
+__all__.append("RateLimitBucket")

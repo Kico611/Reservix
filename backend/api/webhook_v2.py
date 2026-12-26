@@ -30,6 +30,7 @@ from services.postgres.webhook_processor import (
 
 
 from integrations.whatsapp.v2.whapi_status_parser import parse_status_receipts
+from core.rate_limit_policy import InboundRateLimited
 
 
 MAX_BODY_BYTES = 1024 * 1024
@@ -220,6 +221,10 @@ def create_webhook_v2_router(
                 channel=channel,
                 messages=parsed.messages
             )
+
+        except InboundRateLimited as exc:
+            raise HTTPException(status_code=429, detail="Channel rate limited",
+                                headers={"Retry-After": str(exc.retry_after)}) from None
 
         except ChannelUnavailableError:
 

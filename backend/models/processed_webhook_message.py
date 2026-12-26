@@ -20,7 +20,7 @@ class ProcessedWebhookMessage(Base):
     __tablename__ = "processed_webhook_messages"
 
     __table_args__ = (
-        CheckConstraint("disposition IN ('processed', 'stale', 'future_timestamp', 'out_of_order', 'invalid_timestamp')",
+        CheckConstraint("disposition IN ('processed', 'stale', 'future_timestamp', 'out_of_order', 'invalid_timestamp', 'rate_limited')",
                         name="valid_disposition"),
         CheckConstraint(
             "length(trim(provider_message_id)) > 0",

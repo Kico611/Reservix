@@ -68,3 +68,6 @@ __all__.append("InboundMessageWatermark")
 
 from models.rate_limit_bucket import RateLimitBucket
 __all__.append("RateLimitBucket")
+
+from models.database_maintenance_state import DatabaseMaintenanceState
+__all__.append("DatabaseMaintenanceState")

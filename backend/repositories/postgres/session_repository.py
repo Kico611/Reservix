@@ -242,15 +242,15 @@ class SessionRepository:
             )
         )
 
-        self.session.execute(stmt)
-
-        # Zakljucavanje razgovora tijekom transakcije
-        record = self._get(
-            channel_id,
-            sender_type,
-            sender,
-            lock=True
-        )
+        # Maintenance can delete an expired row in the gap between INSERT
+        # ON CONFLICT DO NOTHING and SELECT FOR UPDATE. Retry the upsert once.
+        # The normal row lock still protects the remainder of this transaction.
+        record = None
+        for _ in range(2):
+            self.session.execute(stmt)
+            record = self._get(channel_id, sender_type, sender, lock=True)
+            if record is not None:
+                break
 
         if record is None:
             raise RuntimeError(

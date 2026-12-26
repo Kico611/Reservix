@@ -1,6 +1,6 @@
 import os
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -12,7 +12,8 @@ class TestReservixApplication(unittest.TestCase):
     def setUp(self):
         env = patch.dict(os.environ, {"RESERVIX_OUTBOX_ENABLED": "0", "RESERVIX_REMINDERS_ENABLED": "0",
                                       "RESERVIX_RECONCILIATION_ENABLED": "0",
-                                      "RESERVIX_HEALTH_SCHEDULER_ENABLED": "0"})
+                                      "RESERVIX_HEALTH_SCHEDULER_ENABLED": "0",
+                                      "RESERVIX_MAINTENANCE_ENABLED": "0"})
         env.start()
         self.addCleanup(env.stop)
         database = patch("main._check_database")
@@ -37,6 +38,32 @@ class TestReservixApplication(unittest.TestCase):
             self.assertFalse(self.app.state.reconciliation_enabled)
             self.assertIsNone(self.app.state.health_scheduler_task)
             self.assertFalse(self.app.state.health_scheduler_enabled)
+            self.assertIsNone(self.app.state.maintenance_task)
+            self.assertFalse(self.app.state.maintenance_enabled)
+        self.dispose.assert_called_once()
+
+    def test_maintenance_enabled_and_graceful_shutdown(self):
+        async def run(stop):
+            await stop.wait()
+        with patch.dict(os.environ, {"RESERVIX_MAINTENANCE_ENABLED": "1"}), patch("main.MaintenanceScheduler") as factory:
+            scheduler = factory.return_value
+            scheduler.run_forever = AsyncMock(side_effect=run)
+            with TestClient(self.app) as client:
+                self.assertTrue(self.app.state.maintenance_enabled)
+                self.assertEqual(client.get("/health/ready").status_code, 200)
+            scheduler.validate_startup.assert_called_once()
+            scheduler.run_forever.assert_awaited_once()
+            self.assertFalse(self.app.state.maintenance_enabled)
+            self.assertTrue(self.app.state.maintenance_task.done())
+        self.dispose.assert_called_once()
+
+    def test_maintenance_startup_failure_disposes_pool(self):
+        with patch.dict(os.environ, {"RESERVIX_MAINTENANCE_ENABLED": "1"}), patch("main.MaintenanceScheduler") as factory:
+            factory.return_value.validate_startup.side_effect = RuntimeError("Invalid maintenance database")
+            with self.assertRaisesRegex(RuntimeError, "Invalid maintenance database"):
+                with TestClient(self.app):
+                    pass
+            self.assertIsNone(self.app.state.maintenance_task)
         self.dispose.assert_called_once()
 
     def test_reminders_require_outbox(self):

@@ -23,6 +23,7 @@ from services.postgres.outbox_worker import OutboxWorker
 from services.postgres.reminder_scheduler import ReminderScheduler
 from services.postgres.reconciliation_scheduler import ReconciliationScheduler
 from services.postgres.health_scheduler import HealthScheduler
+from services.postgres.maintenance_scheduler import MaintenanceScheduler
 from services.postgres.multi_channel_runtime import (
     multi_channel_runtime, parse_channel_ids, parse_concurrency,
 )
@@ -93,9 +94,19 @@ def create_app() -> FastAPI:
         app.state.health_scheduler_enabled = False
         app.state.reconciliation_enabled = False
         app.state.reminders_enabled = False
+        app.state.maintenance_task = None
+        app.state.maintenance_enabled = False
         stop = asyncio.Event()
         try:
             await run_in_threadpool(_check_database)
+            maintenance_enabled = _flag("RESERVIX_MAINTENANCE_ENABLED")
+            if maintenance_enabled:
+                maintenance = MaintenanceScheduler(session_factory=SessionLocal)
+                await run_in_threadpool(maintenance.validate_startup)
+                app.state.maintenance_task = asyncio.create_task(
+                    maintenance.run_forever(stop), name="reservix-maintenance",
+                )
+                app.state.maintenance_enabled = True
             enabled = _flag("RESERVIX_OUTBOX_ENABLED")
             reminders_enabled = _flag("RESERVIX_REMINDERS_ENABLED")
             reconciliation_enabled = _flag("RESERVIX_RECONCILIATION_ENABLED")
@@ -194,6 +205,12 @@ def create_app() -> FastAPI:
                             if isinstance(outcome, BaseException):
                                 logger.error("Reservix background task terminated unexpectedly")
         finally:
+            stop.set()
+            if app.state.maintenance_task is not None:
+                outcomes = await asyncio.gather(app.state.maintenance_task, return_exceptions=True)
+                if any(isinstance(outcome, BaseException) for outcome in outcomes):
+                    logger.error("Database maintenance task terminated unexpectedly")
+            app.state.maintenance_enabled = False
             app.state.outbox_enabled = False
             app.state.reminders_enabled = False
             app.state.reconciliation_enabled = False
@@ -232,6 +249,9 @@ def create_app() -> FastAPI:
         health_task = app.state.health_scheduler_task
         if app.state.health_scheduler_enabled and (health_task is None or health_task.done()):
             raise HTTPException(status_code=503, detail="Health scheduler unavailable")
+        maintenance_task = app.state.maintenance_task
+        if app.state.maintenance_enabled and (maintenance_task is None or maintenance_task.done()):
+            raise HTTPException(status_code=503, detail="Database maintenance unavailable")
         return {"status": "ok", "outbox_enabled": app.state.outbox_enabled,
                 "health_scheduler_enabled": app.state.health_scheduler_enabled}
 

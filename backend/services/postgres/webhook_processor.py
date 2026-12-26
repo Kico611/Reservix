@@ -19,6 +19,10 @@ from repositories.postgres import (
 )
 
 
+from integrations.whatsapp.v2.whapi_status_parser import StatusReceipt
+from repositories.postgres.delivery_receipt_repository import DeliveryReceiptRepository
+
+
 MessageHandler = Callable[
     [Session, ChannelConfig, IncomingMessage],
     None
@@ -136,6 +140,25 @@ class WebhookProcessor:
 
         # Commit je uspjesno zavrsen.
         return True
+
+    def process_status_batch(
+        self, *, channel: ChannelConfig, receipts: tuple[StatusReceipt, ...],
+    ) -> WebhookProcessingResult:
+        # Entire batch committed before acknowledging it. No conversation handling.
+        with self.session_factory.begin() as session:
+            current = self._load_channel(session, channel.id)
+            if (current is None or current.status != "active"
+                    or current.provider != channel.provider
+                    or current.provider_channel_id != channel.provider_channel_id):
+                raise ChannelUnavailableError("WhatsApp channel is unavailable")
+            repo = DeliveryReceiptRepository(session)
+            processed = 0
+            # Consistent key order reduces deadlocks between overlapping batches.
+            for receipt in sorted(receipts, key=lambda r: (r.provider_message_id, r.status.value)):
+                processed += int(repo.record(channel_id=channel.id,
+                    provider_message_id=receipt.provider_message_id,
+                    status=receipt.status, occurred_at=receipt.occurred_at))
+        return WebhookProcessingResult(processed=processed, duplicates=len(receipts) - processed)
 
     def process_batch(
         self,

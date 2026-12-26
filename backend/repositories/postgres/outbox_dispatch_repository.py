@@ -102,6 +102,21 @@ class OutboxDispatchRepository:
             raise ValueError("Invalid provider message ID")
         return self._finish(claim, status="sent", provider_id=provider_id)
 
+    def mark_sent_with_receipts(self, claim: ClaimedMessage, provider_id: str,
+                                provider_status: str | None) -> bool:
+        from integrations.whatsapp.v2.whapi_status_parser import normalize_provider_status
+        from repositories.postgres.delivery_receipt_repository import DeliveryReceiptRepository
+        # The caller owns this transaction. Never write evidence for a stale claim.
+        if not self.mark_sent(claim, provider_id):
+            return False
+        repo = DeliveryReceiptRepository(self.session)
+        scope = dict(channel_id=claim.channel.id, provider_message_id=provider_id)
+        repo.record(**scope, status="accepted")
+        status = normalize_provider_status(provider_status)
+        if status is not None and status != "accepted":
+            repo.record(**scope, status=status)
+        return True
+
     def mark_failed(self, claim: ClaimedMessage, error_code: str) -> bool:
         return self._finish(claim, status="failed", error_code=error_code)
 

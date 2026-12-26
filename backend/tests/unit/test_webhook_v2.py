@@ -369,6 +369,39 @@ class TestWebhookV2(unittest.TestCase):
 
         self.assertEqual(response.status_code, 503)
 
+    def status_payload(self, action="post"):
+        return {"channel_id": "TEST-CHANNEL", "event": {"type": "statuses", "event": action},
+                "statuses": [{"id": "provider-1", "status": "delivered", "timestamp": "1800000000"}]}
+
+    def test_status_post_and_put(self):
+        self.processor.process_status_batch.return_value = WebhookProcessingResult(processed=1, duplicates=0)
+        for action in ("post", "put"):
+            response = self.client.post(self.url, json=self.status_payload(action), headers=self.headers)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()["processed"], 1)
+            self.assertEqual(self.processor.process_status_batch.call_args.kwargs["receipts"][0].status, "delivered")
+        self.processor.process_batch.assert_not_called()
+
+    def test_status_auth_and_channel_mismatch(self):
+        self.assertEqual(self.client.post(self.url, json=self.status_payload()).status_code, 401)
+        payload = self.status_payload()
+        payload["channel_id"] = "OTHER-CHANNEL"
+        self.assertEqual(self.client.post(self.url, json=payload, headers=self.headers).status_code, 403)
+        self.processor.process_status_batch.assert_not_called()
+
+    def test_status_bad_batch(self):
+        payload = self.status_payload()
+        payload["statuses"] *= 101
+        self.assertEqual(self.client.post(self.url, json=payload, headers=self.headers).status_code, 413)
+        payload["statuses"] = {}
+        self.assertEqual(self.client.post(self.url, json=payload, headers=self.headers).status_code, 400)
+        self.processor.process_status_batch.assert_not_called()
+
+    def test_status_processing_error(self):
+        self.processor.process_status_batch.side_effect = RuntimeError("database unavailable")
+        response = self.client.post(self.url, json=self.status_payload(), headers=self.headers)
+        self.assertEqual(response.status_code, 500)
+
     def test_processing_failure(self):
 
         self.processor.process_batch.side_effect = (

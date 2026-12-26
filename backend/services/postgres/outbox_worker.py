@@ -4,6 +4,7 @@ import time
 from uuid import UUID
 
 from integrations.whatsapp.v2.contracts import MessageOption, SendResult
+from integrations.whatsapp.v2.whapi_status_parser import valid_provider_id
 from integrations.whatsapp.v2.exceptions import (
     ChannelUnavailableError, CredentialError, InvalidMessageError,
     InvalidRecipientError, MessageDeliveryUnknownError, MessageRejectedError,
@@ -143,11 +144,10 @@ class OutboxWorker:
             await self._record(claim, "mark_unknown", "unexpected_send_error")
         else:
             if (not isinstance(result, SendResult) or result.channel_id != claim.channel.id
-                    or not isinstance(result.message_id, str)
-                    or not 1 <= len(result.message_id) <= 255):
+                    or not valid_provider_id(result.message_id)):
                 await self._record(claim, "mark_unknown", "invalid_send_result")
             else:
-                await self._record(claim, "mark_sent", result.message_id)
+                await self._record(claim, "mark_sent_with_receipts", result.message_id, result.provider_status)
         return True
 
     async def run_forever(self, stop: asyncio.Event) -> None:

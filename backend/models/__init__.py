@@ -45,3 +45,7 @@ __all__ = [
 ]
 
 from models.reminder import SalonReminderSettings, AppointmentReminder
+
+from models.delivery_receipt import DeliveryReceipt
+
+__all__.append("DeliveryReceipt")

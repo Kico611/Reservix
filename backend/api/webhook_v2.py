@@ -29,6 +29,9 @@ from services.postgres.webhook_processor import (
 )
 
 
+from integrations.whatsapp.v2.whapi_status_parser import parse_status_receipts
+
+
 MAX_BODY_BYTES = 1024 * 1024
 MAX_BATCH_MESSAGES = 100
 
@@ -102,6 +105,10 @@ async def read_payload(request: Request) -> dict:
             status_code=413,
             detail="Too many webhook messages"
         )
+
+    statuses = payload.get("statuses")
+    if isinstance(statuses, list) and len(statuses) > MAX_BATCH_MESSAGES:
+        raise HTTPException(status_code=413, detail="Too many webhook statuses")
 
     return payload
 
@@ -190,8 +197,24 @@ def create_webhook_v2_router(
                 detail="Invalid webhook payload"
             ) from None
 
-        try:
+        # The existing parser already authenticated the provider channel and
+        # validated the event envelope. Body-mode status callbacks use POST.
+        event = payload["event"]
+        if event["type"] == "statuses" and event["event"] in {"post", "put"}:
+            raw_statuses = payload.get("statuses")
+            if not isinstance(raw_statuses, list):
+                raise HTTPException(status_code=400, detail="Statuses must be an array")
+            receipts, ignored = parse_status_receipts(raw_statuses)
+            try:
+                result = await run_in_threadpool(
+                    processor.process_status_batch, channel=channel, receipts=receipts,
+                )
+            except ChannelUnavailableError:
+                raise HTTPException(status_code=503, detail="Channel unavailable") from None
+            return {"status": "ok", "processed": result.processed,
+                    "duplicates": result.duplicates, "ignored": ignored}
 
+        try:
             result = await run_in_threadpool(
                 processor.process_batch,
                 channel=channel,

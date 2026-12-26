@@ -36,7 +36,9 @@ class TestPostgresOutboxWorker(unittest.IsolatedAsyncioTestCase):
         from sqlalchemy import delete
         from models import WhatsAppChannel
         from models.outbound_message import OutboundMessage
+        from models.delivery_receipt import DeliveryReceipt
         with self.factory.begin() as session:
+            session.execute(delete(DeliveryReceipt).where(DeliveryReceipt.channel_id == self.channel_id))
             session.execute(delete(OutboundMessage).where(OutboundMessage.channel_id == self.channel_id))
             session.execute(delete(WhatsAppChannel).where(WhatsAppChannel.id == self.channel_id))
 
@@ -91,6 +93,23 @@ class TestPostgresOutboxWorker(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(stored.claim_token)
         self.assertFalse(await self.worker.run_once())
         self.gateway.send_text.assert_awaited_once()
+
+    async def test_api_receipts_and_early_webhook(self):
+        from repositories.postgres.delivery_receipt_repository import DeliveryReceiptRepository
+        row_id = self.enqueue()
+        async def send(**kwargs):
+            with self.factory.begin() as session:
+                DeliveryReceiptRepository(session).record(channel_id=self.channel_id,
+                    provider_message_id="provider-test-id", status="read")
+            return self.accepted()
+        self.gateway.send_text.side_effect = send
+        self.assertTrue(await self.worker.run_once())
+        with self.factory() as session:
+            repo = DeliveryReceiptRepository(session)
+            scope = dict(channel_id=self.channel_id, provider_message_id="provider-test-id")
+            self.assertEqual({r.status for r in repo.list_receipts(**scope)}, {"accepted", "sent", "read"})
+            self.assertEqual(repo.get_outbox_status(channel_id=self.channel_id, outbox_id=row_id), "read")
+        self.assertFalse(await self.worker.run_once())
 
     async def test_interactive_menu_preserves_option_ids(self):
         row_id = self.enqueue(options=[{"id": "unique_menu_1", "title": "Odaberi"}])

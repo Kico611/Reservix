@@ -14,6 +14,7 @@ from models.delivery_receipt import DeliveryReceipt
 from models.delivery_reconciliation_job import DeliveryReconciliationJob as Job
 from models.outbound_message import OutboundMessage as Outbox
 from models.whatsapp_channel import WhatsAppChannel
+from repositories.postgres.channel_circuit_repository import ChannelCircuitRepository
 from services.postgres.delivery_reconciliation import DeliveryReconciliation
 from services.postgres.reconciliation_policy import (
     MIN_AGE, MAX_AGE, CHANNEL_INTERVAL, MAX_ATTEMPTS, TERMINAL, next_check, channel_pause,
@@ -47,6 +48,8 @@ class ReconciliationScheduler:
             now = session.scalar(select(func.clock_timestamp()))
             channel = session.get(WhatsAppChannel, self.channel_id)
             if channel is None or channel.status != 'active' or channel.provider != 'whapi':
+                return None
+            if ChannelCircuitRepository(session).is_blocked(self.channel_id):
                 return None
             blocked = select(Job.outbox_id).join(Outbox, Outbox.id == Job.outbox_id).where(
                 Outbox.channel_id == self.channel_id,
@@ -91,6 +94,7 @@ class ReconciliationScheduler:
             if job is None or job.attempts != claim.attempts:
                 return
             job.last_error_code = code
+            ChannelCircuitRepository(session).record_error(self.channel_id, code)
             pause = channel_pause(code)
             if pause:
                 job.pause_until = session.scalar(select(func.clock_timestamp())) + pause

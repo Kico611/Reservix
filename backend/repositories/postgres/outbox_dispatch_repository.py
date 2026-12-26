@@ -7,6 +7,8 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, aliased
 
 from models.outbound_message import OutboundMessage
+from models.whatsapp_channel import WhatsAppChannel
+from repositories.postgres.channel_circuit_repository import ChannelCircuitRepository
 from repositories.postgres.channel_repository import ChannelRepository
 from integrations.whatsapp.v2.contracts import ChannelConfig, WhatsAppRecipient
 
@@ -46,6 +48,9 @@ class OutboxDispatchRepository:
             row.status == "pending",
             row.available_at <= func.clock_timestamp(),
             ~blocked,
+            ~ChannelCircuitRepository.blocked(row.channel_id),
+            select(WhatsAppChannel.id).where(WhatsAppChannel.id == row.channel_id,
+                WhatsAppChannel.status == "active").correlate(row).exists(),
         )
         if channel_id is not None:
             stmt = stmt.where(row.channel_id == channel_id)
@@ -118,10 +123,16 @@ class OutboxDispatchRepository:
         return True
 
     def mark_failed(self, claim: ClaimedMessage, error_code: str) -> bool:
-        return self._finish(claim, status="failed", error_code=error_code)
+        applied = self._finish(claim, status="failed", error_code=error_code)
+        if applied:
+            ChannelCircuitRepository(self.session).record_error(claim.channel.id, error_code)
+        return applied
 
     def mark_unknown(self, claim: ClaimedMessage, error_code: str) -> bool:
-        return self._finish(claim, status="unknown", error_code=error_code)
+        applied = self._finish(claim, status="unknown", error_code=error_code)
+        if applied:
+            ChannelCircuitRepository(self.session).record_error(claim.channel.id, error_code)
+        return applied
 
     def schedule_retry(self, claim: ClaimedMessage, *, delay_seconds: int,
                        error_code: str) -> bool:
@@ -129,6 +140,14 @@ class OutboxDispatchRepository:
             raise ValueError("Retry delay must be positive")
         return self._finish(claim, status="pending", error_code=error_code,
                             retry_seconds=delay_seconds)
+
+    def schedule_retry_after_rate_limit(self, claim: ClaimedMessage, *, delay_seconds: int,
+                                        error_code: str) -> bool:
+        # Legacy explicit opt-in only; normal runtime keeps retry_http_429=False.
+        applied = self.schedule_retry(claim, delay_seconds=delay_seconds, error_code=error_code)
+        if applied:
+            ChannelCircuitRepository(self.session).record_error(claim.channel.id, error_code)
+        return applied
 
     def recover_expired(self, *, limit: int = 100,
                         channel_id: UUID | None = None) -> int:

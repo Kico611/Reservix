@@ -44,6 +44,7 @@ def _check_database() -> None:
             raise RuntimeError("Unexpected PostgreSQL database")
         # Check that the required outbox table exists without changing data.
         connection.execute(text("SELECT 1 FROM outbound_messages LIMIT 1"))
+        connection.execute(text("SELECT 1 FROM channel_circuits LIMIT 1"))
 
 
 def _check_reconciliation_database() -> None:

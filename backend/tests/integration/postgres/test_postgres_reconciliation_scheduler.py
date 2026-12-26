@@ -101,6 +101,30 @@ class TestPostgresReconciliationScheduler(unittest.TestCase):
         self.age_job(first)
         self.assertIsNone(self.worker._claim())
 
+    def test_outbound_pause_blocks_automatic_lookup(self):
+        from repositories.postgres.channel_circuit_repository import ChannelCircuitRepository
+        self.enqueue()
+        with self.factory.begin() as session:
+            ChannelCircuitRepository(session).record_error(self.channel, "http_401")
+        self.assertIsNone(self.worker._claim())
+        with self.factory.begin() as session:
+            ChannelCircuitRepository(session).clear(self.channel)
+        self.assertIsNotNone(self.worker._claim())
+
+    def test_lookup_rate_limit_blocks_outbound(self):
+        from repositories.postgres.outbox_dispatch_repository import OutboxDispatchRepository
+        from repositories.postgres.outbox_repository import OutboxRepository
+        self.enqueue()
+        claim = self.worker._claim()
+        self.worker._record_error(claim, 'lookup_http_429')
+        with self.factory.begin() as session:
+            row = OutboxRepository(session).enqueue(channel_id=self.channel,
+                inbound_message_id=str(uuid4()), recipient_type='phone',
+                recipient_value='+38763123456', text='Test pending')
+            self.assertIsNone(OutboxDispatchRepository(session).claim_next(channel_id=self.channel))
+            self.assertEqual(row.status, 'pending')
+            self.assertEqual(row.attempts, 0)
+
     def test_competing_transaction_lock(self):
         from sqlalchemy import func, select
         self.enqueue()

@@ -165,6 +165,13 @@ class TestPostgresOutboxWorker(unittest.IsolatedAsyncioTestCase):
         self.assertGreater(first.available_at, first.updated_at)
         self.assertFalse(await worker.run_once())
         self.shift_time(row_id, "available_at")
+        # The explicit opt-in retry must also respect the shared channel circuit.
+        self.assertFalse(await worker.run_once())
+        from sqlalchemy import func, update
+        from models.channel_circuit import ChannelCircuit
+        with self.factory.begin() as session:
+            session.execute(update(ChannelCircuit).where(ChannelCircuit.channel_id == self.channel_id)
+                            .values(blocked_until=func.clock_timestamp() - timedelta(seconds=1)))
         self.assertTrue(await worker.run_once())
         self.assertEqual(self.row(row_id).attempts, 2)
         self.assertEqual(self.row(row_id).status, "failed")

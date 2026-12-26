@@ -50,3 +50,6 @@ from models.delivery_reconciliation_job import DeliveryReconciliationJob
 from models.delivery_receipt import DeliveryReceipt
 
 __all__.append("DeliveryReceipt")
+
+from models.channel_circuit import ChannelCircuit
+__all__.append("ChannelCircuit")

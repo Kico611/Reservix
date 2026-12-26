@@ -129,7 +129,7 @@ class OutboxWorker:
                     and claim.attempts < self.max_attempts):
                 # Opt-in only after provider semantics have been verified.
                 delay = min(300, 15 * 2 ** (claim.attempts - 1))
-                await self._record(claim, "schedule_retry", delay_seconds=delay, error_code=code)
+                await self._record(claim, "schedule_retry_after_rate_limit", delay_seconds=delay, error_code=code)
             else:
                 await self._record(claim, "mark_failed", code)
         except (ChannelUnavailableError, CredentialError, InvalidMessageError,

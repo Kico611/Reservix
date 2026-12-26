@@ -22,6 +22,10 @@ class ReminderNotEligibleError(Exception):
     """Claimed reminder failed its final pre-send check."""
 
 
+class OutboxClaimNotSendable(Exception):
+    """Claim expired or lost before any provider request was made."""
+
+
 class OutboxWorker:
     """One in-flight send per worker. No network calls in DB transactions."""
 
@@ -70,6 +74,10 @@ class OutboxWorker:
         with self.session_factory.begin() as session:
             return ReminderQueue(session).can_dispatch(claim)
 
+    def _prepare_send(self, claim: ClaimedMessage) -> bool:
+        with self.session_factory.begin() as session:
+            return OutboxDispatchRepository(session).prepare_send(claim)
+
     async def _send(self, claim: ClaimedMessage) -> SendResult:
         payload = claim.payload
         if "reminder_appointment_id" in payload:
@@ -85,6 +93,9 @@ class OutboxWorker:
                 raise ValueError("Invalid payload")
         except (KeyError, TypeError, ValueError):
             raise InvalidMessageError("Invalid persisted outbox payload") from None
+        # Last DB fence, after reminder and payload validation and before HTTP.
+        if not await asyncio.to_thread(self._prepare_send, claim):
+            raise OutboxClaimNotSendable()
         if not options or (self.force_text and not allow_numeric):
             # Confirmation text already contains its unique confirmation code.
             # Do not advertise numbered choices that the engine rejects.
@@ -121,6 +132,10 @@ class OutboxWorker:
             except Exception:
                 logger.error("Outbox cancellation outcome not recorded id=%s", claim.id)
             raise
+        except OutboxClaimNotSendable:
+            # Expiry was committed by prepare_send, or the claim is stale.
+            # Do not overwrite the terminal row or another worker's outcome.
+            pass
         except ReminderNotEligibleError:
             await self._record(claim, "mark_failed", "reminder_not_eligible")
         except MessageRejectedError as exc:

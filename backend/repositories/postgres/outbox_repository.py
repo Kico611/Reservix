@@ -1,10 +1,12 @@
 import re
+from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from models.outbound_message import OutboundMessage
+from core.outbox_expiration_policy import expiry_deadline
 
 
 class OutboxRepository:
@@ -32,6 +34,8 @@ class OutboxRepository:
         text: str,
         options: list[dict] | None = None,
         allow_numeric_selection: bool = True,
+        short_lived: bool = False,
+        expires_at: datetime | None = None,
     ) -> OutboundMessage:
         inbound_message_id = self._identifier(inbound_message_id)
         recipient_value = self._identifier(recipient_value)
@@ -70,7 +74,13 @@ class OutboxRepository:
                 "id": option_id, "title": title, "description": description,
             })
 
+        if type(short_lived) is not bool:
+            raise ValueError("Invalid expiry policy")
+        now = self.session.scalar(select(func.clock_timestamp()))
+        deadline = expiry_deadline(now, short_lived=short_lived or bool(normalized_options),
+                                   explicit=expires_at)
         message = OutboundMessage(
+            expires_at=deadline,
             channel_id=channel_id,
             inbound_message_id=inbound_message_id,
             recipient_type=recipient_type,

@@ -55,4 +55,10 @@ class ConversationMessageHandler:
                 for option in response.options
             ],
             allow_numeric_selection=allow_numeric_selection,
+            short_lived=conversation.state in {
+                ConversationState.SELECT_DATE.value,
+                ConversationState.SELECT_APPOINTMENT.value,
+                ConversationState.CONFIRM_BOOKING.value,
+                ConversationState.CONFIRM_CANCELLATION.value,
+            },
         )

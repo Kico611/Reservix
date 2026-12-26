@@ -11,7 +11,8 @@ import main
 class TestReservixApplication(unittest.TestCase):
     def setUp(self):
         env = patch.dict(os.environ, {"RESERVIX_OUTBOX_ENABLED": "0", "RESERVIX_REMINDERS_ENABLED": "0",
-                                      "RESERVIX_RECONCILIATION_ENABLED": "0"})
+                                      "RESERVIX_RECONCILIATION_ENABLED": "0",
+                                      "RESERVIX_HEALTH_SCHEDULER_ENABLED": "0"})
         env.start()
         self.addCleanup(env.stop)
         database = patch("main._check_database")
@@ -27,12 +28,15 @@ class TestReservixApplication(unittest.TestCase):
             self.assertEqual(client.get("/health/live").json(), {"status": "ok"})
             self.assertEqual(client.get("/health/ready").json(), {
                 "status": "ok", "outbox_enabled": False,
+                "health_scheduler_enabled": False,
             })
             self.assertIsNone(self.app.state.worker_task)
             self.assertIsNone(self.app.state.reminder_task)
             self.assertFalse(self.app.state.reminders_enabled)
             self.assertIsNone(self.app.state.reconciliation_task)
             self.assertFalse(self.app.state.reconciliation_enabled)
+            self.assertIsNone(self.app.state.health_scheduler_task)
+            self.assertFalse(self.app.state.health_scheduler_enabled)
         self.dispose.assert_called_once()
 
     def test_reminders_require_outbox(self):

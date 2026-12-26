@@ -15,6 +15,7 @@ from models.reminder import AppointmentReminder
 from repositories.postgres import ChannelRepository
 from repositories.postgres.outbox_repository import OutboxRepository
 from services.postgres.reminder_service import ReminderService
+from services.postgres.reminder_policy import CATCH_UP
 
 REMINDER_KEY = "reminder_appointment_id"
 
@@ -55,7 +56,13 @@ class ReminderQueue:
                 appointment_id=locked, now=self._now(now))
             if current is None:
                 continue
+            # The appointment is already locked; never extend past its start.
+            starts_at = self.session.scalar(select(Appointment.starts_at).where(
+                Appointment.id == locked, Appointment.channel_id == channel_id))
+            if starts_at is None:
+                continue
             message = self.outbox.enqueue(
+                expires_at=min(starts_at, current.due_at + CATCH_UP),
                 channel_id=channel_id,
                 inbound_message_id=f"reminder:{locked}",
                 recipient_type=current.recipient_type,

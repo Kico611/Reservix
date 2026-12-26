@@ -24,7 +24,7 @@ class OutboundMessage(Base):
                         name="source_not_empty"),
         CheckConstraint("jsonb_typeof(payload) = 'object'",
                         name="payload_is_object"),
-        CheckConstraint("status IN ('pending', 'sending', 'sent', 'failed', 'unknown')",
+        CheckConstraint("status IN ('pending', 'sending', 'sent', 'failed', 'unknown', 'expired')",
                         name="valid_status"),
         CheckConstraint("attempts >= 0", name="nonnegative_attempts"),
         CheckConstraint(
@@ -39,6 +39,8 @@ class OutboundMessage(Base):
         ),
         Index("ix_outbound_messages_pending", "available_at", "id",
               postgresql_where=text("status = 'pending'")),
+        Index("ix_outbound_messages_pending_expiry", "channel_id", "expires_at", "id",
+              postgresql_where=text("status = 'pending' AND expires_at IS NOT NULL")),
         Index("ix_outbound_messages_recipient_order", "channel_id",
               "recipient_type", "recipient_value", "id"),
         Index("ix_outbound_messages_sending_lease", "lease_expires_at",
@@ -66,6 +68,7 @@ class OutboundMessage(Base):
     available_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.clock_timestamp(),
     )
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     claim_token: Mapped[UUID | None] = mapped_column(Uuid, nullable=True)
     lease_expires_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True,

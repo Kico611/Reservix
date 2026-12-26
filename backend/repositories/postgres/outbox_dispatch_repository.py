@@ -11,6 +11,7 @@ from models.whatsapp_channel import WhatsAppChannel
 from repositories.postgres.channel_circuit_repository import ChannelCircuitRepository
 from repositories.postgres.channel_repository import ChannelRepository
 from integrations.whatsapp.v2.contracts import ChannelConfig, WhatsAppRecipient
+from core.outbox_expiration_policy import LEGACY_TTL
 
 
 @dataclass(frozen=True)
@@ -29,10 +30,55 @@ class OutboxDispatchRepository:
     def __init__(self, session: Session):
         self.session = session
 
+    @staticmethod
+    def _deadline(row):
+        # Legacy rows had no expiry. Do not let them live indefinitely.
+        return func.coalesce(row.expires_at, row.created_at + LEGACY_TTL)
+
+    def expire_pending(self, *, limit: int = 100,
+                       channel_id: UUID | None = None) -> int:
+        """Bounded, channel-scoped sweep; safe even with an open circuit."""
+        if type(limit) is not int or not 1 <= limit <= 1000:
+            raise ValueError("Invalid expiry batch size")
+        row = OutboundMessage
+        deadline = self._deadline(row)
+        stmt = select(row.id).where(row.status == "pending", deadline <= func.clock_timestamp())
+        if channel_id is not None:
+            stmt = stmt.where(row.channel_id == channel_id)
+        ids = list(self.session.scalars(stmt.order_by(deadline, row.id).limit(limit)
+                   .with_for_update(skip_locked=True, of=row)))
+        if not ids:
+            return 0
+        result = self.session.execute(update(row).where(
+            row.id.in_(ids), row.status == "pending", deadline <= func.clock_timestamp(),
+        ).values(status="expired", last_error_code="message_expired",
+                 updated_at=func.clock_timestamp()).returning(row.id))
+        return len(result.scalars().all())
+
+    def prepare_send(self, claim: ClaimedMessage) -> bool:
+        """Fence a claim just before HTTP. Expire only if we have not sent it."""
+        row = OutboundMessage
+        message = self.session.scalar(select(row).where(
+            row.id == claim.id, row.channel_id == claim.channel.id,
+            row.status == "sending", row.claim_token == claim.token,
+            row.lease_expires_at > func.clock_timestamp(),
+        ).with_for_update(of=row).execution_options(populate_existing=True))
+        if message is None:
+            return False
+        now = self.session.scalar(select(func.clock_timestamp()))
+        if message.lease_expires_at <= now:
+            return False
+        deadline = message.expires_at or (message.created_at + LEGACY_TTL)
+        if deadline <= now:
+            self._finish(claim, status="expired", error_code="message_expired")
+            return False
+        return True
+
     def claim_next(self, *, lease_seconds: int = 120,
                    channel_id: UUID | None = None) -> ClaimedMessage | None:
         if lease_seconds <= 0:
             raise ValueError("Lease must be positive")
+        self.expire_pending(channel_id=channel_id)
         row = OutboundMessage
         older = aliased(OutboundMessage)
         # An earlier pending (even in backoff) or sending row blocks
@@ -47,6 +93,7 @@ class OutboxDispatchRepository:
         stmt = select(row).where(
             row.status == "pending",
             row.available_at <= func.clock_timestamp(),
+            self._deadline(row) > func.clock_timestamp(),
             ~blocked,
             ~ChannelCircuitRepository.blocked(row.channel_id),
             select(WhatsAppChannel.id).where(WhatsAppChannel.id == row.channel_id,

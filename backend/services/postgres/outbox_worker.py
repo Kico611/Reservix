@@ -17,6 +17,10 @@ from repositories.postgres.outbox_dispatch_repository import (
 logger = logging.getLogger(__name__)
 
 
+class ReminderNotEligibleError(Exception):
+    """Claimed reminder failed its final pre-send check."""
+
+
 class OutboxWorker:
     """One in-flight send per worker. No network calls in DB transactions."""
 
@@ -59,8 +63,17 @@ class OutboxWorker:
         if not applied:
             logger.warning("Outbox outcome not applied; expired/stale claim id=%s", claim.id)
 
+    def _reminder_can_dispatch(self, claim: ClaimedMessage) -> bool:
+        # Lazy import keeps normal webhook traffic independent of reminder code.
+        from services.postgres.reminder_queue import ReminderQueue
+        with self.session_factory.begin() as session:
+            return ReminderQueue(session).can_dispatch(claim)
+
     async def _send(self, claim: ClaimedMessage) -> SendResult:
         payload = claim.payload
+        if "reminder_appointment_id" in payload:
+            if not await asyncio.to_thread(self._reminder_can_dispatch, claim):
+                raise ReminderNotEligibleError()
         try:
             if payload["version"] != 1:
                 raise ValueError("Unsupported payload version")
@@ -107,6 +120,8 @@ class OutboxWorker:
             except Exception:
                 logger.error("Outbox cancellation outcome not recorded id=%s", claim.id)
             raise
+        except ReminderNotEligibleError:
+            await self._record(claim, "mark_failed", "reminder_not_eligible")
         except MessageRejectedError as exc:
             code = f"http_{exc.status_code}"
             if (exc.status_code == 429 and self.retry_http_429

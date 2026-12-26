@@ -43,3 +43,5 @@ __all__ = [
     "Membership",
     "ProcessedWebhookMessage"
 ]
+
+from models.reminder import SalonReminderSettings, AppointmentReminder

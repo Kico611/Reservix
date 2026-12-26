@@ -10,7 +10,7 @@ import main
 
 class TestReservixApplication(unittest.TestCase):
     def setUp(self):
-        env = patch.dict(os.environ, {"RESERVIX_OUTBOX_ENABLED": "0"})
+        env = patch.dict(os.environ, {"RESERVIX_OUTBOX_ENABLED": "0", "RESERVIX_REMINDERS_ENABLED": "0"})
         env.start()
         self.addCleanup(env.stop)
         database = patch("main._check_database")
@@ -28,6 +28,15 @@ class TestReservixApplication(unittest.TestCase):
                 "status": "ok", "outbox_enabled": False,
             })
             self.assertIsNone(self.app.state.worker_task)
+            self.assertIsNone(self.app.state.reminder_task)
+            self.assertFalse(self.app.state.reminders_enabled)
+        self.dispose.assert_called_once()
+
+    def test_reminders_require_outbox(self):
+        with patch.dict(os.environ, {"RESERVIX_REMINDERS_ENABLED": "1"}):
+            with self.assertRaisesRegex(RuntimeError, "Reminders require"):
+                with TestClient(self.app):
+                    pass
         self.dispose.assert_called_once()
 
     def test_only_new_webhook_is_registered(self):

@@ -30,10 +30,10 @@ class TestSlotOverview(unittest.TestCase):
         self.assertEqual(visible, slots)
         self.assertEqual(text.count('Marko'), 1)
         self.assertEqual(text.count('Šišanje'), 1)
-        self.assertIn('09:00, 11:00', text)
-        self.assertIn('🌙 Popodne:\n12:00', text)
+        self.assertIn('*09:00*, *11:00*', text)
+        self.assertIn('🌙 Popodne:\n*12:00*', text)
         self.assertIn('Utorak, 19. siječnja', text)
-        self.assertIn('15:00', text)
+        self.assertIn('*15:00*', text)
         self.assertNotIn('KM', text)
 
     def test_seven_available_days_skip_and_order(self):
@@ -81,7 +81,7 @@ class TestSlotOverview(unittest.TestCase):
         d = date(2027,1,18)
         visible,text = render([make_slot(d,9),make_slot(d,10)])
         self.assertEqual(len(visible),2)
-        self.assertIn('09:00, 10:00',text)
+        self.assertIn('*09:00*, *10:00*', text)
         self.assertNotIn('\u20e3',text)
         self.assertNotIn('1. 09:00',text)
         self.assertIn('sutra u 15:30',text)

@@ -19,6 +19,7 @@ from integrations.whatsapp.v2.provider_factory import WhatsAppProviderFactory
 from integrations.whatsapp.v2.webhook_auth import WebhookAuthenticator
 from services.postgres.conversation_message_handler import ConversationMessageHandler
 from services.postgres.outbox_worker import OutboxWorker
+from services.postgres.reminder_scheduler import ReminderScheduler
 from services.postgres.webhook_processor import WebhookProcessor
 
 logger = logging.getLogger(__name__)
@@ -55,11 +56,17 @@ def create_app() -> FastAPI:
         logging.basicConfig(level=LOG_LEVEL.upper())
         app.state.outbox_enabled = False
         app.state.worker_task = None
+        app.state.reminder_task = None
+        app.state.reminders_enabled = False
         stop = asyncio.Event()
         try:
             await run_in_threadpool(_check_database)
             enabled = _flag("RESERVIX_OUTBOX_ENABLED")
+            reminders_enabled = _flag("RESERVIX_REMINDERS_ENABLED")
+            if reminders_enabled and not enabled:
+                raise RuntimeError("Reminders require the sandbox outbox worker")
             channel_id = None
+            reminder_scheduler = None
             if enabled:
                 # Sandbox guard: only the explicitly selected channel may send.
                 channel_id = UUID(os.environ["RESERVIX_OUTBOX_CHANNEL_ID"])
@@ -84,20 +91,38 @@ def create_app() -> FastAPI:
                         channel_id=channel_id, retry_http_429=False,
                         force_text=_flag("RESERVIX_OUTBOX_FORCE_TEXT"),
                     )
+                    if reminders_enabled:
+                        reminder_scheduler = ReminderScheduler(
+                            session_factory=SessionLocal, channel_id=channel_id,
+                        )
+                        await run_in_threadpool(reminder_scheduler.validate_startup)
                     app.state.worker_task = asyncio.create_task(
                         worker.run_forever(stop), name="reservix-outbox",
                     )
                     app.state.outbox_enabled = True
-                logger.info("Reservix v2 started; outbox enabled=%s", enabled)
                 try:
+                    if reminder_scheduler is not None:
+                        app.state.reminder_task = asyncio.create_task(
+                            reminder_scheduler.run_forever(stop), name="reservix-reminders",
+                        )
+                        app.state.reminders_enabled = True
+                    logger.info("Reservix v2 started; outbox enabled=%s; reminders enabled=%s",
+                                enabled, reminders_enabled)
                     yield
                 finally:
                     stop.set()
-                    if app.state.worker_task is not None:
-                        # Finish the in-flight attempt before closing HTTP client.
-                        await app.state.worker_task
+                    # Await both tasks even if one failed; no HTTP or DB resource
+                    # is closed while either task is still working.
+                    tasks = [task for task in (app.state.reminder_task, app.state.worker_task)
+                             if task is not None]
+                    if tasks:
+                        outcomes = await asyncio.gather(*tasks, return_exceptions=True)
+                        for outcome in outcomes:
+                            if isinstance(outcome, BaseException):
+                                logger.error("Reservix background task terminated unexpectedly")
         finally:
             app.state.outbox_enabled = False
+            app.state.reminders_enabled = False
             await run_in_threadpool(engine.dispose)
             logger.info("Reservix v2 stopped")
 
@@ -123,6 +148,9 @@ def create_app() -> FastAPI:
         task = app.state.worker_task
         if app.state.outbox_enabled and (task is None or task.done()):
             raise HTTPException(status_code=503, detail="Outbox worker unavailable")
+        reminder_task = app.state.reminder_task
+        if app.state.reminders_enabled and (reminder_task is None or reminder_task.done()):
+            raise HTTPException(status_code=503, detail="Reminder scheduler unavailable")
         return {"status": "ok", "outbox_enabled": app.state.outbox_enabled}
 
     return app

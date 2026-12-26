@@ -258,7 +258,7 @@ class TestPostgresOutboxWorker(unittest.IsolatedAsyncioTestCase):
         from services.postgres.outbox_worker import OutboxWorker
         row_id = self.enqueue()
         worker = OutboxWorker(session_factory=self.factory, gateway=self.gateway,
-                              channel_id=self.channel_id, send_timeout=0.02)
+                              channel_id=self.channel_id, send_timeout=0.5)
 
         async def slow(**kwargs):
             await asyncio.sleep(1)

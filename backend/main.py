@@ -23,6 +23,9 @@ from services.postgres.outbox_worker import OutboxWorker
 from services.postgres.reminder_scheduler import ReminderScheduler
 from services.postgres.reconciliation_scheduler import ReconciliationScheduler
 from services.postgres.health_scheduler import HealthScheduler
+from services.postgres.multi_channel_runtime import (
+    multi_channel_runtime, parse_channel_ids, parse_concurrency,
+)
 from services.postgres.webhook_processor import WebhookProcessor
 
 logger = logging.getLogger(__name__)
@@ -104,6 +107,16 @@ def create_app() -> FastAPI:
             health_enabled = _flag("RESERVIX_HEALTH_SCHEDULER_ENABLED")
             if health_enabled:
                 await run_in_threadpool(_check_health_scheduler_database)
+            multi_ids = parse_channel_ids(os.getenv("RESERVIX_OUTBOX_CHANNEL_IDS")) if enabled or health_enabled else ()
+            if multi_ids:
+                concurrency = parse_concurrency(os.getenv("RESERVIX_MULTI_CHANNEL_CONCURRENCY", "4"))
+                async with multi_channel_runtime(app=app, stop=stop, engine=engine,
+                        session_factory=SessionLocal, channel_ids=multi_ids, concurrency=concurrency,
+                        outbox=enabled, reminders=reminders_enabled, reconciliation=reconciliation_enabled,
+                        health=health_enabled, force_text=_flag("RESERVIX_OUTBOX_FORCE_TEXT") if enabled else False,
+                        authenticator=authenticator):
+                    yield
+                return
             channel_id = None
             health_scheduler = None
             if health_enabled:

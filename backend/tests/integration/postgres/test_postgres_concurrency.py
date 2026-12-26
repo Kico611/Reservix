@@ -178,7 +178,7 @@ class TestPostgresConcurrency(unittest.TestCase):
             row = self.send(self.message(sender, option_id=self.option(row, title)))
         self.assertEqual(row.payload["options"], [])
         self.assertIn("09:00", row.payload["text"])
-        row = self.send(self.message(sender, text="1"))
+        row = self.send(self.message(sender, text="danas u 09:00"))
         row = self.send(self.message(sender, text="Test Klijent"))
         return self.message(sender, option_id=self.option(row, "Potvrdi rezervaciju"))
 

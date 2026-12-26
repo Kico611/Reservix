@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 from messages.date_formatter import format_date
-from conversations.v2.slot_overview import build_overview, first_available_days, number_label, units, OVERVIEW_BUDGET
+from conversations.v2.slot_overview import build_overview, first_available_days, units, OVERVIEW_BUDGET
 
 
 def make_slot(day, hour, minute=0):
@@ -12,7 +12,7 @@ def make_slot(day, hour, minute=0):
 
 
 def render(slots, **overrides):
-    args = dict(salon_name='Barber Studio', employee_name='Marko', service_name='Šišanje', first_number=1, horizon_days=30)
+    args = dict(salon_name='Barber Studio', employee_name='Marko', service_name='Šišanje', horizon_days=30)
     args.update(overrides)
     return build_overview(slots, **args)
 
@@ -30,10 +30,10 @@ class TestSlotOverview(unittest.TestCase):
         self.assertEqual(visible, slots)
         self.assertEqual(text.count('Marko'), 1)
         self.assertEqual(text.count('Šišanje'), 1)
-        self.assertIn('1️⃣ 09:00, 2️⃣ 11:00', text)
-        self.assertIn('🌙 Popodne:\n3️⃣ 12:00', text)
+        self.assertIn('09:00, 11:00', text)
+        self.assertIn('🌙 Popodne:\n12:00', text)
         self.assertIn('Utorak, 19. siječnja', text)
-        self.assertIn('4️⃣ 15:00', text)
+        self.assertIn('15:00', text)
         self.assertNotIn('KM', text)
 
     def test_seven_available_days_skip_and_order(self):
@@ -54,31 +54,34 @@ class TestSlotOverview(unittest.TestCase):
         self.assertEqual(visible,slots)
         self.assertLessEqual(units(text),OVERVIEW_BUDGET)
         self.assertNotIn('samo dio',text)
-        self.assertIn('280.',text)
+        self.assertNotIn('1️⃣',text)
+        self.assertIn('17:45',text)
 
     def test_extreme_density_is_explicitly_limited(self):
         d = date(2027,1,18)
         slots = [make_slot(d+timedelta(days=i),h,m) for i in range(7) for h in range(7,22) for m in range(60)]
-        visible,text = render(slots,salon_name='S'*300,employee_name='E'*300,service_name='U'*300,first_number=900000)
+        visible,text = render(slots,salon_name='S'*300,employee_name='E'*300,service_name='U'*300)
         self.assertGreater(len(visible),0)
         self.assertLess(len(visible),len(slots))
         self.assertEqual(visible,slots[:len(visible)])
         self.assertLessEqual(units(text),OVERVIEW_BUDGET)
         self.assertIn('samo dio',text)
-        self.assertIn(f'{900000+len(visible)-1}. ',text)
-        self.assertNotIn(f'{900000+len(visible)}. ',text)
+        from conversations.v2.slot_overview import format_body
+        self.assertIn(format_body(visible), text)
+        self.assertNotIn(format_body(visible + [slots[len(visible)]]), text)
 
-    def test_empty_and_multiple_digit_numbers(self):
-        self.assertEqual(number_label(31),'3️⃣1️⃣')
+    def test_empty_overview(self):
         visible,text = render([])
         self.assertEqual(visible,[])
         self.assertIn('nema slobodnih termina',text)
         self.assertNotIn('broj termina',text)
-        self.assertIn('*0*',text)
+        self.assertIn('*Natrag*',text)
 
-    def test_refresh_number_offset(self):
-        d=date(2027,1,18)
-        visible,text=render([make_slot(d,9),make_slot(d,10)],first_number=31)
+    def test_no_numbers_or_keycap_emojis(self):
+        d = date(2027,1,18)
+        visible,text = render([make_slot(d,9),make_slot(d,10)])
         self.assertEqual(len(visible),2)
-        self.assertIn('3️⃣1️⃣ 09:00',text)
-        self.assertIn('3️⃣2️⃣ 10:00',text)
+        self.assertIn('09:00, 10:00',text)
+        self.assertNotIn('\u20e3',text)
+        self.assertNotIn('1. 09:00',text)
+        self.assertIn('sutra u 15:30',text)

@@ -1,7 +1,7 @@
 from datetime import date
 from messages.date_formatter import format_date
 from conversations.v2.slot_overview_flow import (
-    show_slot_overview, handle_slot_text,
+    show_slot_overview, handle_slot_text, handle_booking_time_change,
 )
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -190,6 +190,9 @@ class BookingFlowMixin:
             or profile.requires_name
         ):
 
+            draft_name = flow.context.pop("draft_customer_name", None)
+            if draft_name:
+                return self._show_booking_confirmation(flow, draft_name)
             return self._ask_customer_name(flow)
 
         return self._show_booking_confirmation(
@@ -417,6 +420,9 @@ class BookingFlowMixin:
                 return self._show_booking_confirmation(flow, flow.context["customer_name"])
             if text.casefold() == "potvrdi":
                 return self._confirm_booking(flow)
+            changed = handle_booking_time_change(self, flow, message)
+            if changed is not None:
+                return changed
             return self._repeat_current(flow)
 
         return None

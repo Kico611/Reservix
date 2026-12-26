@@ -197,7 +197,7 @@ class TestPostgresOutbox(unittest.TestCase):
         record = self.choose(record, "Marko")
         self.assertEqual(record.payload["options"], [])
         self.assertIn("09:00", record.payload["text"])
-        record = self.send("1")
+        record = self.send("danas u 09:00")
         self.assertEqual(self.active_session().state, "enter_customer_name")
         record = self.send("Ivan Marić")
         self.assertEqual(self.active_session().state, "confirm_booking")

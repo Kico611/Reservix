@@ -543,6 +543,8 @@ class TestConversationEngineV2(unittest.TestCase):
         self.assertEqual(self.active_session().context["employee_id"], str(self.employee.id))
         self.assertEqual(response.options, ())
         self.send("1")
+        self.assertEqual(self.active_session().state, "select_appointment")
+        self.send("danas u 09:00")
         self.assertEqual(self.active_session().state, "enter_customer_name")
 
     def test_unavailable_remembered_salon(self):
@@ -617,11 +619,11 @@ class TestConversationEngineV2(unittest.TestCase):
 
     def choose_slot(self, title):
         hour, employee = title.split(" – ", 1)
-        number = next(number for number, slot in self.visible_slots().items()
-                      if slot.local_start.date() == self.now.date()
-                      and slot.local_start.strftime("%H:%M") == hour
-                      and slot.employee_name == employee)
-        return self.send(number)
+        slot = next(slot for slot in self.visible_slots().values()
+                    if slot.local_start.date() == self.now.date()
+                    and slot.local_start.strftime("%H:%M") == hour
+                    and slot.employee_name == employee)
+        return self.send(slot.local_start.strftime("%d.%m.%Y. %H:%M"))
 
 
     def prepare_confirmation(
@@ -981,7 +983,7 @@ class TestConversationEngineV2(unittest.TestCase):
         self.assertEqual(self.active_session().state, "select_employee")
 
 
-    def test_seven_day_overview_refresh_and_stale_numbers(self):
+    def test_seven_day_overview_refresh_and_old_selections(self):
         for weekday in range(5):
             self.schedule_repo.replace_working_hours(
                 tenant_id=self.tenant_a.id, salon_id=self.salon_a.id,
@@ -1007,7 +1009,162 @@ class TestConversationEngineV2(unittest.TestCase):
         self.assertTrue(set(choices).isdisjoint(refreshed))
         self.send(min(choices, key=int))
         self.assertEqual(self.active_session().state, 'select_appointment')
+        self.send(first_days[0].strftime('%d.%m.%Y.') + ' 09:00')
+        self.assertEqual(self.active_session().state, 'select_appointment')
         self.assertEqual(set(self.visible_slots()), set(refreshed))
+
+    def test_time_selection_requires_date_when_ambiguous(self):
+        self.start_booking()
+        response = self.send('09:00')
+        self.assertIn('više termina', response.text)
+        self.assertEqual(self.active_session().state, 'select_appointment')
+        self.send('19.01.2027. 09:00')
+        self.assertEqual(self.active_session().state, 'select_appointment')
+        self.send('danas u 09:00')
+        self.assertEqual(self.active_session().state, 'enter_customer_name')
+        self.assertEqual(self.upcoming_appointments(), [])
+
+    def test_colloquial_hour_and_date_clarification(self):
+        from conversations.v2.slot_serializer import deserialize_slot
+
+        self.start_booking()
+        for text in ('ponedeljak u 9', 'ponedeljak 9'):
+            with self.subTest(text=text):
+                response = self.send(text)
+                self.assertIn('više termina', response.text)
+                self.assertIn('18.01.2027. 09:00', response.text)
+                self.assertIn('25.01.2027. 09:00', response.text)
+                self.assertEqual(self.active_session().state, 'select_appointment')
+                self.assertEqual(self.upcoming_appointments(), [])
+        response = self.send('19.01.')
+        self.assertIn('nije među ponuđenim', response.text)
+        self.assertEqual(self.active_session().state, 'select_appointment')
+        self.send('25.01.')
+        self.assertEqual(self.active_session().state, 'enter_customer_name')
+        slot = deserialize_slot(self.active_session().context['slot'])
+        self.assertEqual(slot.local_start.strftime('%d.%m. %H:%M'), '25.01. 09:00')
+        confirmation = self.send('Ivan Marić')
+        self.assertEqual(self.active_session().state, 'confirm_booking')
+        self.assertIn('09:00', confirmation.text)
+        self.assertEqual(self.upcoming_appointments(), [])
+
+    def test_interactive_slot_clarification_and_stale_buttons(self):
+        from conversations.v2.slot_serializer import deserialize_slot
+
+        self.start_booking()
+        first = self.send('ponedeljak u 9')
+        self.assertIn('više termina', first.text)
+        self.assertEqual(self.active_session().state, 'select_appointment')
+        old = next(o.id for o in first.options if o.title == '18.01.2027. 09:00')
+        self.send('1')
+        self.assertEqual(self.active_session().state, 'select_appointment')
+        second = self.send('ponedeljak u 9')
+        self.send(option_id=old)
+        self.assertEqual(self.active_session().state, 'select_appointment')
+        self.assertEqual(self.upcoming_appointments(), [])
+        self.choose(second, '25.01.2027. 09:00')
+        self.assertEqual(self.active_session().state, 'enter_customer_name')
+        slot = deserialize_slot(self.active_session().context['slot'])
+        self.assertEqual(slot.local_start.strftime('%d.%m. %H:%M'), '25.01. 09:00')
+        self.assertEqual(self.upcoming_appointments(), [])
+
+    def test_filtered_slot_pagination_and_back(self):
+        self.start_booking()
+        first = self.send('ponedeljak popodne')
+        self.assertIn('Stranica 1 od', first.text)
+        self.assertLessEqual(len(first.options), 10)
+        old = first.options[0].id
+        second = self.choose(first, 'Sljedeća stranica')
+        self.assertIn('Stranica 2 od', second.text)
+        self.assertLessEqual(len(second.options), 10)
+        self.send(option_id=old)
+        self.assertEqual(self.active_session().state, 'select_appointment')
+        response = self.choose(second, 'Natrag')
+        self.assertEqual(response.options, ())
+        self.assertEqual(self.active_session().state, 'select_appointment')
+        self.send(option_id=second.options[0].id)
+        self.assertEqual(self.active_session().state, 'select_appointment')
+        self.assertEqual(self.upcoming_appointments(), [])
+        self.send('Natrag')
+        self.assertEqual(self.active_session().state, 'select_employee')
+
+    def test_change_time_from_booking_confirmation(self):
+        from conversations.v2.slot_serializer import deserialize_slot
+
+        self.schedule_repo.replace_working_hours(
+            tenant_id=self.tenant_a.id, salon_id=self.salon_a.id,
+            employee_id=self.employee.id, day_of_week=1,
+            intervals=[(time(9), time(10))])
+        first = self.prepare_confirmation()
+        old_button = next(o.id for o in first.options if o.title == 'Potvrdi rezervaciju')
+        response = self.send('drugi termin sutra')
+        self.assertEqual(self.active_session().state, 'select_appointment')
+        self.assertNotIn('slot', self.active_session().context)
+        self.assertIn('više termina', response.text)
+        self.send(option_id=old_button)
+        self.assertEqual(self.upcoming_appointments(), [])
+        second = self.choose(response, '19.01.2027. 09:30')
+        self.assertEqual(self.active_session().state, 'confirm_booking')
+        slot = deserialize_slot(self.active_session().context['slot'])
+        self.assertEqual(slot.local_start.strftime('%d.%m. %H:%M'), '19.01. 09:30')
+        self.assertIn('Ivan Marić', second.text)
+        self.send(option_id=old_button)
+        self.assertEqual(self.upcoming_appointments(), [])
+        self.choose(second, 'Potvrdi rezervaciju')
+        appointments = self.upcoming_appointments()
+        self.assertEqual(len(appointments), 1)
+        self.assertEqual(appointments[0].starts_at, slot.starts_at)
+
+    def test_unavailable_new_time_invalidates_old_confirmation(self):
+        first = self.prepare_confirmation()
+        old_button = next(o.id for o in first.options if o.title == 'Potvrdi rezervaciju')
+        response = self.send('sutra u 22:00')
+        self.assertEqual(self.active_session().state, 'select_appointment')
+        self.assertNotIn('slot', self.active_session().context)
+        self.assertIn('Nema ponuđenih termina', response.text)
+        self.send(option_id=old_button)
+        self.send('Potvrdi')
+        self.assertEqual(self.active_session().state, 'select_appointment')
+        self.assertEqual(self.upcoming_appointments(), [])
+
+    def test_colloquial_minutes_in_booking_flow(self):
+        from conversations.v2.slot_serializer import deserialize_slot
+
+        self.schedule_repo.replace_working_hours(
+            tenant_id=self.tenant_a.id, salon_id=self.salon_a.id,
+            employee_id=self.employee.id, day_of_week=0,
+            intervals=[(time(9, 15), time(11, 15))])
+        self.start_booking()
+        response = self.send('ponedeljak 9 i 45')
+        self.assertEqual(self.active_session().state, 'select_appointment')
+        self.assertIn('više termina', response.text)
+        self.choose(response, '25.01.2027. 09:45')
+        self.assertEqual(self.active_session().state, 'enter_customer_name')
+        slot = deserialize_slot(self.active_session().context['slot'])
+        self.assertEqual(slot.local_start.strftime('%d.%m. %H:%M'), '25.01. 09:45')
+        self.assertEqual(self.upcoming_appointments(), [])
+
+
+    def test_colloquial_half_and_typo_interactive_selection(self):
+        from conversations.v2.slot_serializer import deserialize_slot
+
+        self.start_booking()
+        response = self.send('ponedljak 9ipo')
+        self.assertEqual(self.active_session().state, 'select_appointment')
+        self.assertIn('više termina', response.text)
+        old_button = next(o.id for o in response.options if o.title == '25.01.2027. 09:30')
+        response = self.send('ponedjeljak pola 11')
+        self.assertEqual(self.active_session().state, 'select_appointment')
+        self.assertIn('više termina', response.text)
+        self.send(option_id=old_button)
+        self.assertEqual(self.active_session().state, 'select_appointment')
+        self.assertEqual(self.upcoming_appointments(), [])
+        self.choose(response, '25.01.2027. 10:30')
+        self.assertEqual(self.active_session().state, 'enter_customer_name')
+        slot = deserialize_slot(self.active_session().context['slot'])
+        self.assertEqual(slot.local_start.strftime('%d.%m. %H:%M'), '25.01. 10:30')
+        self.assertEqual(self.upcoming_appointments(), [])
+
 
     def create_appointments(self, count=1):
         slots = self.engine.availability_service.get_available_slots(

@@ -40,6 +40,7 @@ class ConversationMessageHandler:
         allow_numeric_selection = conversation.state not in {
             ConversationState.CONFIRM_BOOKING.value,
             ConversationState.CONFIRM_CANCELLATION.value,
+            ConversationState.SELECT_APPOINTMENT.value,
         }
 
         OutboxRepository(session).enqueue(

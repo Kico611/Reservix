@@ -265,19 +265,18 @@ class AvailabilityService:
                 )
             )
 
+        overrides = {
+            record.date: record
+            for record in self.schedule_repository.list_overrides(
+                tenant_id, salon_id, employee_id, start_date, end_date
+            )
+        }
         intervals = []
         current_date = start_date
 
         while current_date <= end_date:
 
-            override = (
-                self.schedule_repository.get_override(
-                    tenant_id,
-                    salon_id,
-                    employee_id,
-                    current_date
-                )
-            )
+            override = overrides.get(current_date)
 
             if override is not None:
 

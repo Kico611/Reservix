@@ -17,7 +17,13 @@ class MaintenanceRepository:
         if channel_id is not None:
             candidates = candidates.where(row.channel_id == channel_id)
         candidates = candidates.order_by(row.expires_at, row.id).limit(limit).with_for_update(skip_locked=True, of=row)
-        stmt = delete(row).where(row.id.in_(candidates), row.expires_at <= cutoff)
+        ids = list(self.session.scalars(candidates))
+        if not ids:
+            return 0
+        stmt = delete(row).where(
+            row.id.in_(ids),
+            row.expires_at <= cutoff
+        )
         return len(self.session.execute(stmt.returning(row.id).execution_options(synchronize_session=False)).scalars().all())
 
     def delete_buckets(self, *, cutoff_window, limit=BATCH_SIZE, channel_id=None):
@@ -27,7 +33,14 @@ class MaintenanceRepository:
         if channel_id is not None:
             candidates = candidates.where(row.channel_id == channel_id)
         candidates = candidates.order_by(row.window_start, row.scope, row.subject).limit(limit).with_for_update(skip_locked=True, of=row)
-        stmt = delete(row).where(tuple_(row.scope, row.subject).in_(candidates), row.window_start < cutoff_window)
+        keys = [tuple(record) for record in self.session.execute(candidates)]
+        if not keys:
+            return 0
+
+        stmt = delete(row).where(
+            tuple_(row.scope, row.subject).in_(keys),
+            row.window_start < cutoff_window
+        )
         return len(self.session.execute(stmt.returning(row.scope).execution_options(synchronize_session=False)).scalars().all())
 
     def perform(self, *, now, limit=BATCH_SIZE):

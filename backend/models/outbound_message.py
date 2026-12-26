@@ -46,6 +46,13 @@ class OutboundMessage(Base):
         Index("ix_outbound_messages_sending_lease", "lease_expires_at",
               postgresql_where=text("status = 'sending'")),
         Index("ix_outbound_messages_status_updated", "status", "updated_at"),
+        Index("ix_outbound_messages_channel_pending_id", "channel_id", "id",
+              postgresql_where=text("status = 'pending'")),
+        Index("ix_outbound_messages_channel_monitor", "channel_id", "status", "updated_at",
+              postgresql_where=text("status IN ('pending','sending','unknown','failed')")),
+        Index("ix_outbound_messages_channel_lookup_age", "channel_id",
+              text("coalesce(sent_at, created_at)"), "id",
+              postgresql_where=text("status IN ('sent','unknown') AND provider_outbound_message_id IS NOT NULL")),
     )
 
     # Monotonic sequence for FIFO ordering within the same conversation.

@@ -230,6 +230,23 @@ class ScheduleRepository:
             stmt
         ).one_or_none()
 
+    def list_overrides(
+        self, tenant_id: UUID, salon_id: UUID, employee_id: UUID,
+        start_date: date, end_date: date,
+    ) -> list[ScheduleOverride]:
+        """One tenant-scoped query for all overrides in an inclusive date range."""
+        if start_date > end_date:
+            raise ValueError("Invalid override date range")
+        stmt = (select(ScheduleOverride)
+                .join(Employee, Employee.id == ScheduleOverride.employee_id)
+                .join(Salon, Salon.id == Employee.salon_id)
+                .where(Salon.tenant_id == tenant_id,
+                       Employee.salon_id == salon_id,
+                       Employee.id == employee_id,
+                       ScheduleOverride.date.between(start_date, end_date))
+                .order_by(ScheduleOverride.date))
+        return list(self.session.scalars(stmt).all())
+
     def set_override(
         self,
         *,

@@ -24,6 +24,7 @@ from services.postgres.reminder_scheduler import ReminderScheduler
 from services.postgres.reconciliation_scheduler import ReconciliationScheduler
 from services.postgres.health_scheduler import HealthScheduler
 from services.postgres.maintenance_scheduler import MaintenanceScheduler
+from services.postgres.monitoring_scheduler import MonitoringScheduler
 from services.postgres.multi_channel_runtime import (
     multi_channel_runtime, parse_channel_ids, parse_concurrency,
 )
@@ -96,6 +97,8 @@ def create_app() -> FastAPI:
         app.state.reminders_enabled = False
         app.state.maintenance_task = None
         app.state.maintenance_enabled = False
+        app.state.monitoring_task = None
+        app.state.monitoring_enabled = False
         stop = asyncio.Event()
         try:
             await run_in_threadpool(_check_database)
@@ -120,6 +123,13 @@ def create_app() -> FastAPI:
             if health_enabled:
                 await run_in_threadpool(_check_health_scheduler_database)
             multi_ids = parse_channel_ids(os.getenv("RESERVIX_OUTBOX_CHANNEL_IDS")) if enabled or health_enabled else ()
+            if _flag("RESERVIX_MONITORING_ENABLED"):
+                monitor_ids = multi_ids or ((UUID(os.environ["RESERVIX_OUTBOX_CHANNEL_ID"]),) if enabled or health_enabled else ())
+                monitor = MonitoringScheduler(session_factory=SessionLocal, channel_ids=monitor_ids,
+                    health=health_enabled, outbox=enabled, maintenance=maintenance_enabled)
+                await run_in_threadpool(monitor.validate_startup)
+                app.state.monitoring_task = asyncio.create_task(monitor.run_forever(stop), name="reservix-monitoring")
+                app.state.monitoring_enabled = True
             if multi_ids:
                 concurrency = parse_concurrency(os.getenv("RESERVIX_MULTI_CHANNEL_CONCURRENCY", "4"))
                 async with multi_channel_runtime(app=app, stop=stop, engine=engine,
@@ -210,6 +220,11 @@ def create_app() -> FastAPI:
                 outcomes = await asyncio.gather(app.state.maintenance_task, return_exceptions=True)
                 if any(isinstance(outcome, BaseException) for outcome in outcomes):
                     logger.error("Database maintenance task terminated unexpectedly")
+            if app.state.monitoring_task is not None:
+                outcomes = await asyncio.gather(app.state.monitoring_task, return_exceptions=True)
+                if any(isinstance(outcome, BaseException) for outcome in outcomes):
+                    logger.error("Operational monitoring task terminated unexpectedly")
+            app.state.monitoring_enabled = False
             app.state.maintenance_enabled = False
             app.state.outbox_enabled = False
             app.state.reminders_enabled = False
@@ -252,6 +267,9 @@ def create_app() -> FastAPI:
         maintenance_task = app.state.maintenance_task
         if app.state.maintenance_enabled and (maintenance_task is None or maintenance_task.done()):
             raise HTTPException(status_code=503, detail="Database maintenance unavailable")
+        monitoring_task = app.state.monitoring_task
+        if app.state.monitoring_enabled and (monitoring_task is None or monitoring_task.done()):
+            raise HTTPException(status_code=503, detail="Operational monitoring unavailable")
         return {"status": "ok", "outbox_enabled": app.state.outbox_enabled,
                 "health_scheduler_enabled": app.state.health_scheduler_enabled}
 

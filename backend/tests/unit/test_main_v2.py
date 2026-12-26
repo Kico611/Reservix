@@ -13,7 +13,8 @@ class TestReservixApplication(unittest.TestCase):
         env = patch.dict(os.environ, {"RESERVIX_OUTBOX_ENABLED": "0", "RESERVIX_REMINDERS_ENABLED": "0",
                                       "RESERVIX_RECONCILIATION_ENABLED": "0",
                                       "RESERVIX_HEALTH_SCHEDULER_ENABLED": "0",
-                                      "RESERVIX_MAINTENANCE_ENABLED": "0"})
+                                      "RESERVIX_MAINTENANCE_ENABLED": "0",
+                                      "RESERVIX_MONITORING_ENABLED": "0"})
         env.start()
         self.addCleanup(env.stop)
         database = patch("main._check_database")

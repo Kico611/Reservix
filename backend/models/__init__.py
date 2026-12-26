@@ -71,3 +71,6 @@ __all__.append("RateLimitBucket")
 
 from models.database_maintenance_state import DatabaseMaintenanceState
 __all__.append("DatabaseMaintenanceState")
+
+from models.operational_alert import OperationalAlert, OperationalMonitorState
+__all__.extend(["OperationalAlert", "OperationalMonitorState"])

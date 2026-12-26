@@ -21,6 +21,7 @@ from repositories.postgres import (
 
 from integrations.whatsapp.v2.whapi_status_parser import StatusReceipt
 from repositories.postgres.delivery_receipt_repository import DeliveryReceiptRepository
+from repositories.postgres.inbound_freshness_repository import InboundFreshnessRepository
 
 
 MessageHandler = Callable[
@@ -34,6 +35,7 @@ class WebhookProcessingResult:
 
     processed: int
     duplicates: int
+    ignored: int = 0
 
 
 class WebhookProcessor:
@@ -42,11 +44,13 @@ class WebhookProcessor:
         self,
         *,
         session_factory,
-        message_handler: MessageHandler
+        message_handler: MessageHandler,
+        clock=None
     ):
 
         self.session_factory = session_factory
         self.message_handler = message_handler
+        self.clock = clock
 
     @staticmethod
     def _load_channel(
@@ -91,6 +95,9 @@ class WebhookProcessor:
         channel: ChannelConfig,
         message: IncomingMessage
     ) -> bool:
+        return self._process_message(channel=channel, message=message) == "processed"
+
+    def _process_message(self, *, channel: ChannelConfig, message: IncomingMessage) -> str:
 
         if message.channel_id != channel.id:
 
@@ -128,7 +135,13 @@ class WebhookProcessor:
             )
 
             if not claimed:
-                return False
+                return "duplicate"
+
+            freshness = InboundFreshnessRepository(session)
+            reason = freshness.check(message, clock=self.clock)
+            if reason is not None:
+                freshness.mark_ignored(message, reason)
+                return "ignored"
 
             # Poslovna logika mora koristiti istu
             # sesiju i ne smije samostalno commitati.
@@ -139,7 +152,7 @@ class WebhookProcessor:
             )
 
         # Commit je uspjesno zavrsen.
-        return True
+        return "processed"
 
     def process_status_batch(
         self, *, channel: ChannelConfig, receipts: tuple[StatusReceipt, ...],
@@ -167,23 +180,13 @@ class WebhookProcessor:
         messages: tuple[IncomingMessage, ...]
     ) -> WebhookProcessingResult:
 
-        processed = 0
-        duplicates = 0
-
+        processed = duplicates = ignored = 0
         for message in messages:
-
-            if self.process_message(
-                channel=channel,
-                message=message
-            ):
-
+            outcome = self._process_message(channel=channel, message=message)
+            if outcome == "processed":
                 processed += 1
-
-            else:
-
+            elif outcome == "duplicate":
                 duplicates += 1
-
-        return WebhookProcessingResult(
-            processed=processed,
-            duplicates=duplicates
-        )
+            else:
+                ignored += 1
+        return WebhookProcessingResult(processed=processed, duplicates=duplicates, ignored=ignored)

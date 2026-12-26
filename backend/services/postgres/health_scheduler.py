@@ -1,4 +1,4 @@
-"""Read-only provider checks. No sends, circuit changes or channel recovery."""
+"""Read-only provider checks with durable health-owned sending holds. No provider mutations."""
 import asyncio
 import logging
 from dataclasses import dataclass
@@ -14,6 +14,7 @@ from integrations.whatsapp.v2.whapi_channel_health import ChannelHealth, HealthO
 from models.channel_health_schedule import ChannelHealthSchedule
 from models.whatsapp_channel import WhatsAppChannel
 from repositories.postgres.channel_health_repository import ChannelHealthRepository
+from repositories.postgres.channel_recovery_repository import ChannelRecoveryRepository
 
 logger = logging.getLogger(__name__)
 LEASE = timedelta(minutes=2)
@@ -82,9 +83,17 @@ class HealthScheduler:
                 job.claim_token = None
                 job.next_check_at = now
                 return False
-            saved = ChannelHealthRepository(session).record(self.channel_id, observation, checked_at=claim.checked_at)
+            if job.next_check_at <= now:
+                return False
+            health = ChannelHealthRepository(session)
+            saved = health.record(self.channel_id, observation, checked_at=claim.checked_at)
+            interval = interval_for(observation)
+            if saved:
+                state = health.get(self.channel_id)
+                interval = ChannelRecoveryRepository(session).observe(self.channel_id, observation,
+                    consecutive_failures=state.consecutive_failures, now=now, default_interval=interval)
             job.claim_token = None
-            job.next_check_at = now + interval_for(observation)
+            job.next_check_at = now + interval
             return saved
 
     def run_once(self):

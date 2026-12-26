@@ -232,7 +232,7 @@ def create_webhook_v2_router(
             "status": "ok",
             "processed": result.processed,
             "duplicates": result.duplicates,
-            "ignored": parsed.ignored_count
+            "ignored": parsed.ignored_count + result.ignored
         }
 
     return router

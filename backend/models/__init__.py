@@ -59,3 +59,9 @@ __all__.append("ChannelHealthState")
 
 from models.channel_health_schedule import ChannelHealthSchedule
 __all__.append("ChannelHealthSchedule")
+
+from models.channel_health_incident import ChannelHealthIncident
+__all__.append("ChannelHealthIncident")
+
+from models.inbound_message_watermark import InboundMessageWatermark
+__all__.append("InboundMessageWatermark")

@@ -46,6 +46,9 @@ def _check_database() -> None:
         # Check that the required outbox table exists without changing data.
         connection.execute(text("SELECT 1 FROM outbound_messages LIMIT 1"))
         connection.execute(text("SELECT 1 FROM channel_circuits LIMIT 1"))
+        connection.execute(text("SELECT 1 FROM channel_health_incidents LIMIT 1"))
+        connection.execute(text("SELECT 1 FROM inbound_message_watermarks LIMIT 1"))
+        connection.execute(text("SELECT disposition FROM processed_webhook_messages LIMIT 1"))
 
 
 def _check_reconciliation_database() -> None:

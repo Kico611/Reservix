@@ -331,6 +331,12 @@ class TestWebhookV2(unittest.TestCase):
 
         self.processor.process_batch.assert_not_called()
 
+    def test_ignored_message_acknowledged(self):
+        self.processor.process_batch.return_value = WebhookProcessingResult(processed=0, duplicates=0, ignored=1)
+        response = self.client.post(self.url, json=self.payload(), headers=self.headers)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"status": "ok", "processed": 0, "duplicates": 0, "ignored": 1})
+
     def test_duplicate_message_response(self):
 
         self.processor.process_batch.return_value = (

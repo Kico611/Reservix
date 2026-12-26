@@ -72,6 +72,15 @@ class OutboxDispatchRepository:
         if deadline <= now:
             self._finish(claim, status="expired", error_code="message_expired")
             return False
+        channel = ChannelRepository(self.session).get_by_id(claim.channel.id)
+        if channel is None or (channel.provider, channel.provider_channel_id, channel.credential_ref) != (
+                claim.channel.provider, claim.channel.provider_channel_id, claim.channel.credential_ref):
+            self._finish(claim, status="failed", error_code="channel_configuration_changed")
+            return False
+        if channel.status != "active" or ChannelCircuitRepository(self.session).is_blocked(claim.channel.id):
+            # No HTTP has happened for this claim. Requeue only here, never an unknown outcome.
+            self._finish(claim, status="pending", error_code="channel_hold_before_send", retry_seconds=1)
+            return False
         return True
 
     def claim_next(self, *, lease_seconds: int = 120,

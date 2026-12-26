@@ -5,6 +5,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from models.channel_circuit import ChannelCircuit
+from repositories.postgres.channel_recovery_repository import ChannelRecoveryRepository
 from integrations.whatsapp.v2.circuit_policy import pause_for_error
 
 
@@ -15,10 +16,10 @@ class ChannelCircuitRepository:
     @staticmethod
     def blocked(channel_id):
         row = ChannelCircuit
-        return select(row.channel_id).where(
+        return or_(select(row.channel_id).where(
             row.channel_id == channel_id,
             or_(row.blocked_until.is_(None), row.blocked_until > func.clock_timestamp()),
-        ).exists()
+        ).exists(), ChannelRecoveryRepository.blocked(channel_id))
 
     def is_blocked(self, channel_id: UUID) -> bool:
         return bool(self.session.scalar(select(self.blocked(channel_id))))

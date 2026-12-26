@@ -93,8 +93,8 @@ class TestPostgresConcurrency(unittest.TestCase):
         self.processor = WebhookProcessor(
             session_factory=self.factory,
             message_handler=ConversationMessageHandler(clock=lambda: self.now),
+            clock=lambda: self.now,
         )
-
     def cleanup_fixture(self):
         from sqlalchemy import delete, text
         from core.database import Base

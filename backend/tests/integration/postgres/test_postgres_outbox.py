@@ -42,7 +42,7 @@ class TestPostgresOutbox(unittest.TestCase):
         self.sender = "+38763123456"
         self.handler = ConversationMessageHandler(clock=lambda: self.now)
         self.processor = WebhookProcessor(
-            session_factory=self.factory, message_handler=self.handler,
+            session_factory=self.factory, message_handler=self.handler, clock=lambda: self.now,
         )
 
         with self.factory.begin() as session:
@@ -214,7 +214,7 @@ class TestPostgresOutbox(unittest.TestCase):
             raise RuntimeError("Injected failure before commit")
 
         failing_processor = WebhookProcessor(
-            session_factory=self.factory, message_handler=fail_after_enqueue,
+            session_factory=self.factory, message_handler=fail_after_enqueue, clock=lambda: self.now,
         )
         with self.assertRaisesRegex(RuntimeError, "Injected failure"):
             self.process(message, processor=failing_processor)

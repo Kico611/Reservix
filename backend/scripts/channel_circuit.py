@@ -14,6 +14,7 @@ def main():
     from models.whatsapp_channel import WhatsAppChannel
     from models.outbound_message import OutboundMessage
     from repositories.postgres.channel_circuit_repository import ChannelCircuitRepository
+    from repositories.postgres.channel_recovery_repository import ChannelRecoveryRepository
     if engine.url.host not in {"localhost", "127.0.0.1", "::1"}:
         raise SystemExit("Local database required")
     channel_id = UUID(os.environ["RESERVIX_OUTBOX_CHANNEL_ID"])
@@ -30,13 +31,18 @@ def main():
             print("Circuit:", "OPEN" if repo.is_blocked(channel_id) else "CLOSED",
                   "Reason:", row.reason if row else None,
                   "Until:", (row.blocked_until or "manual") if row else None)
+            incident = ChannelRecoveryRepository(session).current(channel_id)
+            if incident is not None:
+                print("Health hold:", incident.reason, "Intervention:", incident.intervention_required,
+                      "Success streak:", incident.success_streak)
             pending = session.scalar(select(func.count()).select_from(OutboundMessage).where(
                 OutboundMessage.channel_id == channel_id, OutboundMessage.status == "pending"))
             print("Pending messages:", pending)
             if args.resume:
                 if channel.status != "active":
                     raise SystemExit("Channel must be active before resuming")
-                print("Circuit cleared:", repo.clear(channel_id))
+                print("Sender/manual circuit cleared:", repo.clear(channel_id))
+                print("Effective circuit remains open:", repo.is_blocked(channel_id))
             else:
                 print("Preview only.")
             print("No WhatsApp request made. Outbox unchanged.")

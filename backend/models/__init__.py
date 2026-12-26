@@ -53,3 +53,9 @@ __all__.append("DeliveryReceipt")
 
 from models.channel_circuit import ChannelCircuit
 __all__.append("ChannelCircuit")
+
+from models.channel_health import ChannelHealthState
+__all__.append("ChannelHealthState")
+
+from models.channel_health_schedule import ChannelHealthSchedule
+__all__.append("ChannelHealthSchedule")

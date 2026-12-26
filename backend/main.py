@@ -22,6 +22,7 @@ from services.postgres.conversation_message_handler import ConversationMessageHa
 from services.postgres.outbox_worker import OutboxWorker
 from services.postgres.reminder_scheduler import ReminderScheduler
 from services.postgres.reconciliation_scheduler import ReconciliationScheduler
+from services.postgres.health_scheduler import HealthScheduler
 from services.postgres.webhook_processor import WebhookProcessor
 
 logger = logging.getLogger(__name__)
@@ -57,6 +58,16 @@ def _check_reconciliation_database() -> None:
         connection.execute(text("SELECT 1 FROM delivery_receipts LIMIT 1"))
 
 
+def _check_health_scheduler_database() -> None:
+    if engine.url.host not in {"localhost", "127.0.0.1", "::1"}:
+        raise RuntimeError("Health scheduler requires local database")
+    with engine.connect() as connection:
+        if connection.execute(text("SELECT current_database()")).scalar_one() != "reservix_dev":
+            raise RuntimeError("Health scheduler requires reservix_dev")
+        connection.execute(text("SELECT 1 FROM channel_health_states LIMIT 1"))
+        connection.execute(text("SELECT 1 FROM channel_health_schedules LIMIT 1"))
+
+
 def create_app() -> FastAPI:
     processor = WebhookProcessor(
         session_factory=SessionLocal,
@@ -71,6 +82,8 @@ def create_app() -> FastAPI:
         app.state.worker_task = None
         app.state.reminder_task = None
         app.state.reconciliation_task = None
+        app.state.health_scheduler_task = None
+        app.state.health_scheduler_enabled = False
         app.state.reconciliation_enabled = False
         app.state.reminders_enabled = False
         stop = asyncio.Event()
@@ -85,7 +98,17 @@ def create_app() -> FastAPI:
                 await run_in_threadpool(_check_reconciliation_database)
             if reminders_enabled and not enabled:
                 raise RuntimeError("Reminders require the sandbox outbox worker")
+            health_enabled = _flag("RESERVIX_HEALTH_SCHEDULER_ENABLED")
+            if health_enabled:
+                await run_in_threadpool(_check_health_scheduler_database)
             channel_id = None
+            health_scheduler = None
+            if health_enabled:
+                health_channel_id = UUID(os.environ["RESERVIX_OUTBOX_CHANNEL_ID"])
+                health_channel = await run_in_threadpool(processor.get_channel, health_channel_id)
+                if not HealthScheduler.eligible(health_channel):
+                    raise RuntimeError("Active Whapi sandbox required for health scheduler")
+                health_scheduler = HealthScheduler(session_factory=SessionLocal, channel_id=health_channel_id)
             reminder_scheduler = None
             if enabled:
                 # Sandbox guard: only the explicitly selected channel may send.
@@ -121,6 +144,11 @@ def create_app() -> FastAPI:
                     )
                     app.state.outbox_enabled = True
                 try:
+                    if health_scheduler is not None:
+                        app.state.health_scheduler_task = asyncio.create_task(
+                            health_scheduler.run_forever(stop), name="reservix-channel-health",
+                        )
+                        app.state.health_scheduler_enabled = True
                     if reminder_scheduler is not None:
                         app.state.reminder_task = asyncio.create_task(
                             reminder_scheduler.run_forever(stop), name="reservix-reminders",
@@ -141,7 +169,8 @@ def create_app() -> FastAPI:
                     stop.set()
                     # Await all tasks before closing HTTP and DB resources.
                     tasks = [task for task in (app.state.reminder_task, app.state.worker_task,
-                                               app.state.reconciliation_task) if task is not None]
+                                               app.state.reconciliation_task,
+                                               app.state.health_scheduler_task) if task is not None]
                     if tasks:
                         outcomes = await asyncio.gather(*tasks, return_exceptions=True)
                         for outcome in outcomes:
@@ -151,6 +180,7 @@ def create_app() -> FastAPI:
             app.state.outbox_enabled = False
             app.state.reminders_enabled = False
             app.state.reconciliation_enabled = False
+            app.state.health_scheduler_enabled = False
             await run_in_threadpool(engine.dispose)
             logger.info("Reservix v2 stopped")
 
@@ -182,7 +212,11 @@ def create_app() -> FastAPI:
         reconciliation_task = app.state.reconciliation_task
         if app.state.reconciliation_enabled and (reconciliation_task is None or reconciliation_task.done()):
             raise HTTPException(status_code=503, detail="Reconciliation scheduler unavailable")
-        return {"status": "ok", "outbox_enabled": app.state.outbox_enabled}
+        health_task = app.state.health_scheduler_task
+        if app.state.health_scheduler_enabled and (health_task is None or health_task.done()):
+            raise HTTPException(status_code=503, detail="Health scheduler unavailable")
+        return {"status": "ok", "outbox_enabled": app.state.outbox_enabled,
+                "health_scheduler_enabled": app.state.health_scheduler_enabled}
 
     return app
 

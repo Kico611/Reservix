@@ -45,6 +45,7 @@ __all__ = [
 ]
 
 from models.reminder import SalonReminderSettings, AppointmentReminder
+from models.delivery_reconciliation_job import DeliveryReconciliationJob
 
 from models.delivery_receipt import DeliveryReceipt
 

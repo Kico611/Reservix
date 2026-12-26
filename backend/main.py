@@ -21,6 +21,7 @@ from integrations.whatsapp.v2.webhook_auth import WebhookAuthenticator
 from services.postgres.conversation_message_handler import ConversationMessageHandler
 from services.postgres.outbox_worker import OutboxWorker
 from services.postgres.reminder_scheduler import ReminderScheduler
+from services.postgres.reconciliation_scheduler import ReconciliationScheduler
 from services.postgres.webhook_processor import WebhookProcessor
 
 logger = logging.getLogger(__name__)
@@ -45,6 +46,16 @@ def _check_database() -> None:
         connection.execute(text("SELECT 1 FROM outbound_messages LIMIT 1"))
 
 
+def _check_reconciliation_database() -> None:
+    if engine.url.host not in {"localhost", "127.0.0.1", "::1"}:
+        raise RuntimeError("Reconciliation requires the local development database")
+    with engine.connect() as connection:
+        if connection.execute(text("SELECT current_database()")).scalar_one() != "reservix_dev":
+            raise RuntimeError("Reconciliation requires reservix_dev")
+        connection.execute(text("SELECT 1 FROM delivery_reconciliation_jobs LIMIT 1"))
+        connection.execute(text("SELECT 1 FROM delivery_receipts LIMIT 1"))
+
+
 def create_app() -> FastAPI:
     processor = WebhookProcessor(
         session_factory=SessionLocal,
@@ -58,12 +69,19 @@ def create_app() -> FastAPI:
         app.state.outbox_enabled = False
         app.state.worker_task = None
         app.state.reminder_task = None
+        app.state.reconciliation_task = None
+        app.state.reconciliation_enabled = False
         app.state.reminders_enabled = False
         stop = asyncio.Event()
         try:
             await run_in_threadpool(_check_database)
             enabled = _flag("RESERVIX_OUTBOX_ENABLED")
             reminders_enabled = _flag("RESERVIX_REMINDERS_ENABLED")
+            reconciliation_enabled = _flag("RESERVIX_RECONCILIATION_ENABLED")
+            if reconciliation_enabled and not enabled:
+                raise RuntimeError("Reconciliation requires the sandbox outbox worker")
+            if reconciliation_enabled:
+                await run_in_threadpool(_check_reconciliation_database)
             if reminders_enabled and not enabled:
                 raise RuntimeError("Reminders require the sandbox outbox worker")
             channel_id = None
@@ -107,15 +125,22 @@ def create_app() -> FastAPI:
                             reminder_scheduler.run_forever(stop), name="reservix-reminders",
                         )
                         app.state.reminders_enabled = True
-                    logger.info("Reservix v2 started; outbox enabled=%s; reminders enabled=%s",
-                                enabled, reminders_enabled)
+                    if reconciliation_enabled:
+                        scheduler = ReconciliationScheduler(
+                            session_factory=SessionLocal, channel_id=channel_id,
+                        )
+                        app.state.reconciliation_task = asyncio.create_task(
+                            scheduler.run_forever(stop), name="reservix-reconciliation",
+                        )
+                        app.state.reconciliation_enabled = True
+                    logger.info("Reservix v2 started; outbox enabled=%s; reminders enabled=%s; reconciliation enabled=%s",
+                                enabled, reminders_enabled, reconciliation_enabled)
                     yield
                 finally:
                     stop.set()
-                    # Await both tasks even if one failed; no HTTP or DB resource
-                    # is closed while either task is still working.
-                    tasks = [task for task in (app.state.reminder_task, app.state.worker_task)
-                             if task is not None]
+                    # Await all tasks before closing HTTP and DB resources.
+                    tasks = [task for task in (app.state.reminder_task, app.state.worker_task,
+                                               app.state.reconciliation_task) if task is not None]
                     if tasks:
                         outcomes = await asyncio.gather(*tasks, return_exceptions=True)
                         for outcome in outcomes:
@@ -124,6 +149,7 @@ def create_app() -> FastAPI:
         finally:
             app.state.outbox_enabled = False
             app.state.reminders_enabled = False
+            app.state.reconciliation_enabled = False
             await run_in_threadpool(engine.dispose)
             logger.info("Reservix v2 stopped")
 
@@ -152,6 +178,9 @@ def create_app() -> FastAPI:
         reminder_task = app.state.reminder_task
         if app.state.reminders_enabled and (reminder_task is None or reminder_task.done()):
             raise HTTPException(status_code=503, detail="Reminder scheduler unavailable")
+        reconciliation_task = app.state.reconciliation_task
+        if app.state.reconciliation_enabled and (reconciliation_task is None or reconciliation_task.done()):
+            raise HTTPException(status_code=503, detail="Reconciliation scheduler unavailable")
         return {"status": "ok", "outbox_enabled": app.state.outbox_enabled}
 
     return app

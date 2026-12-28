@@ -22,7 +22,7 @@ class TestWebhookProcessorIntegration(unittest.TestCase):
             ChannelRepository,
         )
 
-        from services.postgres.webhook_processor import (
+        from services.postgres.messaging.webhook_processor import (
             WebhookProcessor,
         )
 

@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from services.postgres.slot_packing import packed_intervals, exact_interval
+from services.postgres.booking.slot_packing import packed_intervals, exact_interval
 
 if TYPE_CHECKING:
     from repositories.postgres import (

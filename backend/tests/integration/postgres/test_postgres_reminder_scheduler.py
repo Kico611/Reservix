@@ -15,7 +15,7 @@ class TestPostgresReminderScheduler(unittest.TestCase):
 
     def test_two_connections_same_channel_lock(self):
         from sqlalchemy import text
-        from services.postgres.reminder_scheduler import ReminderScheduler, try_channel_lock
+        from services.postgres.runtime.reminder_scheduler import ReminderScheduler, try_channel_lock
         channel = uuid4()
         scheduler = ReminderScheduler(session_factory=self.factory, channel_id=channel)
         scheduler._enqueue = Mock(return_value=[])
@@ -32,7 +32,7 @@ class TestPostgresReminderScheduler(unittest.TestCase):
         scheduler._enqueue.assert_called_once()
 
     def test_rollback_releases_lock(self):
-        from services.postgres.reminder_scheduler import try_channel_lock
+        from services.postgres.runtime.reminder_scheduler import try_channel_lock
         channel = uuid4()
         with self.assertRaisesRegex(RuntimeError, 'rollback test'):
             with self.factory.begin() as session:

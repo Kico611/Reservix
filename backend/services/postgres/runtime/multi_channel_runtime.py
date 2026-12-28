@@ -121,10 +121,10 @@ async def multi_channel_runtime(*, app, stop, engine, session_factory, channel_i
     from integrations.whatsapp.v2.credentials import EnvironmentCredentialResolver
     from integrations.whatsapp.v2.gateway import WhatsAppGateway
     from integrations.whatsapp.v2.provider_factory import WhatsAppProviderFactory
-    from services.postgres.outbox_worker import OutboxWorker
-    from services.postgres.health_scheduler import HealthScheduler
-    from services.postgres.reminder_scheduler import ReminderScheduler
-    from services.postgres.reconciliation_scheduler import ReconciliationScheduler
+    from services.postgres.runtime.outbox_worker import OutboxWorker
+    from services.postgres.runtime.health_scheduler import HealthScheduler
+    from services.postgres.runtime.reminder_scheduler import ReminderScheduler
+    from services.postgres.runtime.reconciliation_scheduler import ReconciliationScheduler
 
     resolver = EnvironmentCredentialResolver()
     plans = await asyncio.to_thread(validate_channels, session_factory=session_factory,

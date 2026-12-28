@@ -91,8 +91,8 @@ def summarize_plan(plan):
 
 def main():
     from core.database import engine
-    from services.postgres.reconciliation_policy import MAX_AGE, MIN_AGE
-    from services.postgres.reminder_policy import CATCH_UP, MIN_LEAD_MINUTES, MAX_LEAD_MINUTES
+    from services.postgres.messaging.reconciliation_policy import MAX_AGE, MIN_AGE
+    from services.postgres.messaging.reminder_policy import CATCH_UP, MIN_LEAD_MINUTES, MAX_LEAD_MINUTES
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--analyze", action="store_true", help="Execute read-only SELECT plans")
     parser.add_argument("--channel-id", type=UUID)

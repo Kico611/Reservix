@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import patch, Mock
 from uuid import uuid4
 
-from services.postgres.reconciliation_scheduler import ReconciliationScheduler, LookupClaim
+from services.postgres.runtime.reconciliation_scheduler import ReconciliationScheduler, LookupClaim
 from integrations.whatsapp.v2.whapi_message_lookup import MessageLookupError
 from integrations.whatsapp.v2.exceptions import CredentialError
 
@@ -12,7 +12,7 @@ class TestReconciliationScheduler(unittest.TestCase):
         self.worker = ReconciliationScheduler(session_factory=None, channel_id=uuid4())
         self.worker._claim = Mock(return_value=LookupClaim(42, 1))
         self.worker._record_error = Mock()
-        self.mock_service = patch('services.postgres.reconciliation_scheduler.DeliveryReconciliation').start()
+        self.mock_service = patch('services.postgres.runtime.reconciliation_scheduler.DeliveryReconciliation').start()
         self.addCleanup(patch.stopall)
         self.service = self.mock_service.return_value
         self.service.preview.return_value = ('sent', 'accepted')

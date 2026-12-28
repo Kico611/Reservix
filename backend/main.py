@@ -18,17 +18,17 @@ from integrations.whatsapp.v2.credentials import EnvironmentCredentialResolver
 from integrations.whatsapp.v2.gateway import WhatsAppGateway
 from integrations.whatsapp.v2.provider_factory import WhatsAppProviderFactory
 from integrations.whatsapp.v2.webhook_auth import WebhookAuthenticator
-from services.postgres.conversation_message_handler import ConversationMessageHandler
-from services.postgres.outbox_worker import OutboxWorker
-from services.postgres.reminder_scheduler import ReminderScheduler
-from services.postgres.reconciliation_scheduler import ReconciliationScheduler
-from services.postgres.health_scheduler import HealthScheduler
-from services.postgres.maintenance_scheduler import MaintenanceScheduler
-from services.postgres.monitoring_scheduler import MonitoringScheduler
-from services.postgres.multi_channel_runtime import (
+from services.postgres.messaging.conversation_message_handler import ConversationMessageHandler
+from services.postgres.runtime.outbox_worker import OutboxWorker
+from services.postgres.runtime.reminder_scheduler import ReminderScheduler
+from services.postgres.runtime.reconciliation_scheduler import ReconciliationScheduler
+from services.postgres.runtime.health_scheduler import HealthScheduler
+from services.postgres.runtime.maintenance_scheduler import MaintenanceScheduler
+from services.postgres.runtime.monitoring_scheduler import MonitoringScheduler
+from services.postgres.runtime.multi_channel_runtime import (
     multi_channel_runtime, parse_channel_ids, parse_concurrency,
 )
-from services.postgres.webhook_processor import WebhookProcessor
+from services.postgres.messaging.webhook_processor import WebhookProcessor
 
 logger = logging.getLogger(__name__)
 

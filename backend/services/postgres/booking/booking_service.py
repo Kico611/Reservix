@@ -18,13 +18,13 @@ from repositories.postgres import (
     AppointmentRepository,
 )
 
-from services.postgres.availability_service import (
+from services.postgres.booking.availability_service import (
     AvailabilityService,
     AvailableSlot,
     to_utc,
 )
 
-from services.postgres.exceptions import (
+from services.postgres.booking.exceptions import (
     InvalidBookingError,
     SlotUnavailableError,
     BookingOfferChangedError,

@@ -101,8 +101,8 @@ async def webhook_stage(factory, fixtures, profile):
     from fastapi import FastAPI
     from api.webhook_v2 import create_webhook_v2_router
     from integrations.whatsapp.v2.webhook_auth import WebhookAuthenticator
-    from services.postgres.webhook_processor import WebhookProcessor
-    from services.postgres.conversation_message_handler import ConversationMessageHandler
+    from services.postgres.messaging.webhook_processor import WebhookProcessor
+    from services.postgres.messaging.conversation_message_handler import ConversationMessageHandler
     from models import ProcessedWebhookMessage, OutboundMessage, ConversationSession
     now = datetime.now(timezone.utc).replace(microsecond=0)
     processor = WebhookProcessor(session_factory=factory,
@@ -214,8 +214,8 @@ async def outbox_stage(factory,fixtures,profile):
     from models import OutboundMessage,DeliveryReceipt
     from integrations.whatsapp.v2.contracts import SendResult
     from repositories.postgres.outbox_repository import OutboxRepository
-    from services.postgres.outbox_worker import OutboxWorker
-    from services.postgres.multi_channel_runtime import ChannelJob,run_group
+    from services.postgres.runtime.outbox_worker import OutboxWorker
+    from services.postgres.runtime.multi_channel_runtime import ChannelJob,run_group
     ids=[f[4].id for f in fixtures]
     with factory.begin() as s:
         repo=OutboxRepository(s)

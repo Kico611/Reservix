@@ -10,7 +10,7 @@ class TestPostgresDeliveryWebhook(unittest.TestCase):
         from sqlalchemy import text
         from core.database import SessionLocal
         from repositories.postgres import ChannelRepository
-        from services.postgres.webhook_processor import WebhookProcessor
+        from services.postgres.messaging.webhook_processor import WebhookProcessor
         self.factory = SessionLocal
         with self.factory.begin() as session:
             self.assertEqual(session.scalar(text("SELECT current_database()")), "reservix_dev")

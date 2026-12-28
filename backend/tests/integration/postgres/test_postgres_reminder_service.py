@@ -15,7 +15,7 @@ class TestReminderService(unittest.TestCase):
                                            EmployeeRepository, ServiceRepository, ScheduleRepository)
         from models.reminder import SalonReminderSettings
         from services.postgres import CustomerService
-        from services.postgres.reminder_service import ReminderService
+        from services.postgres.messaging.reminder_service import ReminderService
         self.session = SessionLocal()
         self.addCleanup(self.session.close)
         self.addCleanup(self.session.rollback)
@@ -120,7 +120,7 @@ class TestReminderService(unittest.TestCase):
         self.assertEqual(self.preview(), [])
 
     def enqueue(self, **changes):
-        from services.postgres.reminder_queue import ReminderQueue
+        from services.postgres.messaging.reminder_queue import ReminderQueue
         self.session.flush()
         return ReminderQueue(self.session).enqueue_due(**(dict(channel_id=self.channel.id,
                                                                now=self.now) | changes))
@@ -135,7 +135,7 @@ class TestReminderService(unittest.TestCase):
         return claim
 
     def guard(self, claim, **changes):
-        from services.postgres.reminder_queue import ReminderQueue
+        from services.postgres.messaging.reminder_queue import ReminderQueue
         self.session.flush()
         return ReminderQueue(self.session).can_dispatch(claim, **(dict(now=self.now) | changes))
 

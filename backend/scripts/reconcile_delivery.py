@@ -8,7 +8,7 @@ from sqlalchemy import text
 
 from integrations.whatsapp.v2.exceptions import CredentialError
 from integrations.whatsapp.v2.whapi_message_lookup import MessageLookupError
-from services.postgres.delivery_reconciliation import DeliveryReconciliation
+from services.postgres.messaging.delivery_reconciliation import DeliveryReconciliation
 
 
 def main():

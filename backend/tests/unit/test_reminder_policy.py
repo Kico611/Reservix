@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from services.postgres.reminder_policy import eligible_due_at
+from services.postgres.messaging.reminder_policy import eligible_due_at
 
 
 class TestReminderPolicy(unittest.TestCase):

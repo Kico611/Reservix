@@ -1,7 +1,7 @@
 import asyncio
 import unittest
 from uuid import uuid4
-from services.postgres.multi_channel_runtime import (
+from services.postgres.runtime.multi_channel_runtime import (
     parse_channel_ids, parse_concurrency, ChannelJob, run_group,
 )
 
@@ -60,7 +60,7 @@ class TestMultiChannelJobs(unittest.IsolatedAsyncioTestCase):
             stop.set()
         jobs = [ChannelJob(uuid4(), 'health', broken, .01),
                 ChannelJob(uuid4(), 'outbox', healthy, .01)]
-        with self.assertLogs('services.postgres.multi_channel_runtime', 'ERROR'):
+        with self.assertLogs('services.postgres.runtime.multi_channel_runtime', 'ERROR'):
             await asyncio.wait_for(run_group(jobs, stop, asyncio.Semaphore(2)), 2)
         self.assertTrue(stop.is_set())
 

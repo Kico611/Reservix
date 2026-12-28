@@ -13,7 +13,7 @@ class TestOutboxExpiration(unittest.IsolatedAsyncioTestCase):
         from core.database import SessionLocal, engine
         from repositories.postgres import ChannelRepository
         from integrations.whatsapp.v2.gateway import WhatsAppGateway
-        from services.postgres.outbox_worker import OutboxWorker
+        from services.postgres.runtime.outbox_worker import OutboxWorker
         self.assertIn(engine.url.host, {"localhost", "127.0.0.1", "::1"})
         self.factory = SessionLocal
         with self.factory.begin() as s:

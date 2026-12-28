@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from models import Appointment, CustomerIdentity, Salon, SalonChannel, Tenant, WhatsAppChannel
 from models.reminder import AppointmentReminder, SalonReminderSettings
-from services.postgres.reminder_policy import CATCH_UP, MIN_LEAD_MINUTES, MAX_LEAD_MINUTES
+from services.postgres.messaging.reminder_policy import CATCH_UP, MIN_LEAD_MINUTES, MAX_LEAD_MINUTES
 
 
 class ReminderRepository:

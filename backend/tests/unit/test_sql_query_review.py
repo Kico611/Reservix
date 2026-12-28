@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 class TestSqlQueryReview(unittest.TestCase):
     def test_overrides_loaded_once_for_full_range(self):
-        from services.postgres.availability_service import AvailabilityService
+        from services.postgres.booking.availability_service import AvailabilityService
         schedule = Mock()
         schedule.get_working_hours.return_value = [SimpleNamespace(day_of_week=0, start_time=time(9), end_time=time(17))]
         schedule.list_overrides.return_value = [SimpleNamespace(date=date(2027, 1, 18), is_day_off=True, start_time=None, end_time=None),

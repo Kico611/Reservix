@@ -20,8 +20,8 @@ class TestPostgresOutbox(unittest.TestCase):
             EmployeeRepository, ServiceRepository, ScheduleRepository,
         )
         from integrations.whatsapp.v2.contracts import ChannelConfig
-        from services.postgres.conversation_message_handler import ConversationMessageHandler
-        from services.postgres.webhook_processor import WebhookProcessor
+        from services.postgres.messaging.conversation_message_handler import ConversationMessageHandler
+        from services.postgres.messaging.webhook_processor import WebhookProcessor
 
         # A single connection with an outer rollback-only transaction.
         # WebhookProcessor uses its usual session_factory.begin() API;
@@ -191,7 +191,7 @@ class TestPostgresOutbox(unittest.TestCase):
             self.assertEqual(set(option), {"id", "title", "description"})
 
     def test_booking_and_outbox_rollback_together_and_retry(self):
-        from services.postgres.webhook_processor import WebhookProcessor
+        from services.postgres.messaging.webhook_processor import WebhookProcessor
         record = self.send("Želim termin")
         record = self.choose(record, "Šišanje")
         record = self.choose(record, "Marko")

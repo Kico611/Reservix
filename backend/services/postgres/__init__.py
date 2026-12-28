@@ -1,19 +1,19 @@
-from services.postgres.availability_service import (
+from services.postgres.booking.availability_service import (
     AvailabilityService,
     AvailableSlot,
 )
 
-from services.postgres.booking_service import (
+from services.postgres.booking.booking_service import (
     BookingService,
     BookingResult,
 )
 
-from services.postgres.customer_service import (
+from services.postgres.booking.customer_service import (
     CustomerService,
     CustomerProfile,
 )
 
-from services.postgres.exceptions import (
+from services.postgres.booking.exceptions import (
     BookingError,
     InvalidBookingError,
     SlotUnavailableError,

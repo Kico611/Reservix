@@ -1,6 +1,6 @@
 import unittest
 from datetime import datetime, timedelta, timezone
-from services.postgres.reconciliation_policy import next_check, channel_pause, MAX_ATTEMPTS
+from services.postgres.messaging.reconciliation_policy import next_check, channel_pause, MAX_ATTEMPTS
 
 
 class TestReconciliationPolicy(unittest.TestCase):

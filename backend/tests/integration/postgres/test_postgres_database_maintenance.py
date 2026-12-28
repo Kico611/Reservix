@@ -14,7 +14,7 @@ class TestDatabaseMaintenance(unittest.TestCase):
         from core.database import engine
         from models.whatsapp_channel import WhatsAppChannel
         from models.database_maintenance_state import DatabaseMaintenanceState
-        from services.postgres.maintenance_scheduler import MaintenanceScheduler
+        from services.postgres.runtime.maintenance_scheduler import MaintenanceScheduler
         self.assertIn(engine.url.host, {"localhost", "127.0.0.1", "::1"})
         self.assertEqual(engine.url.database, "reservix_dev")
         self.engine = engine
@@ -122,7 +122,7 @@ class TestDatabaseMaintenance(unittest.TestCase):
 
     def test_other_transaction_holding_advisory_lock_skips(self):
         from sqlalchemy import func, select
-        from services.postgres.maintenance_scheduler import LOCK_KEY
+        from services.postgres.runtime.maintenance_scheduler import LOCK_KEY
         from repositories.postgres.maintenance_repository import MaintenanceRepository
         with self.engine.begin() as other:
             other.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(LOCK_KEY, 0))))

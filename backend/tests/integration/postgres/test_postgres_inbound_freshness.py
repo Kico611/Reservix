@@ -12,7 +12,7 @@ class TestInboundFreshness(unittest.TestCase):
         from sqlalchemy import text
         from core.database import SessionLocal, engine
         from models.whatsapp_channel import WhatsAppChannel
-        from services.postgres.webhook_processor import WebhookProcessor
+        from services.postgres.messaging.webhook_processor import WebhookProcessor
         self.assertIn(engine.url.host, {"localhost", "127.0.0.1", "::1"})
         self.factory = SessionLocal
         self.now = datetime(2027, 1, 1, 12, tzinfo=timezone.utc)
@@ -66,7 +66,7 @@ class TestInboundFreshness(unittest.TestCase):
         self.handler.assert_called_once()
 
     def test_order_persists_across_processor_instances(self):
-        from services.postgres.webhook_processor import WebhookProcessor
+        from services.postgres.messaging.webhook_processor import WebhookProcessor
         recent, old = self.message(-5), self.message(-10)
         self.assertTrue(self.processor.process_message(channel=self.channel, message=recent))
         self.processor = WebhookProcessor(session_factory=self.factory, message_handler=self.handler, clock=lambda: self.now)

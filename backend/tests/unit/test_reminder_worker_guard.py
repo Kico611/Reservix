@@ -6,7 +6,7 @@ from uuid import uuid4
 
 class TestReminderWorkerGuard(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        from services.postgres.outbox_worker import OutboxWorker
+        from services.postgres.runtime.outbox_worker import OutboxWorker
         self.gateway = SimpleNamespace(send_text=AsyncMock(), send_menu=AsyncMock())
         self.worker = OutboxWorker(session_factory=None, gateway=self.gateway)
         self.claim = SimpleNamespace(id=1, channel=SimpleNamespace(id=uuid4()),

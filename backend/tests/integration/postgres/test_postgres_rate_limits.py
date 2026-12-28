@@ -11,7 +11,7 @@ class TestPostgresRateLimits(unittest.TestCase):
         from sqlalchemy import text
         from core.database import SessionLocal, engine
         from models.whatsapp_channel import WhatsAppChannel
-        from services.postgres.webhook_processor import WebhookProcessor
+        from services.postgres.messaging.webhook_processor import WebhookProcessor
         self.assertIn(engine.url.host, {"localhost", "127.0.0.1", "::1"})
         self.factory = SessionLocal
         self.ids = [uuid4(), uuid4()]

@@ -15,8 +15,8 @@ from models.delivery_reconciliation_job import DeliveryReconciliationJob as Job
 from models.outbound_message import OutboundMessage as Outbox
 from models.whatsapp_channel import WhatsAppChannel
 from repositories.postgres.channel_circuit_repository import ChannelCircuitRepository
-from services.postgres.delivery_reconciliation import DeliveryReconciliation
-from services.postgres.reconciliation_policy import (
+from services.postgres.messaging.delivery_reconciliation import DeliveryReconciliation
+from services.postgres.messaging.reconciliation_policy import (
     MIN_AGE, MAX_AGE, CHANNEL_INTERVAL, MAX_ATTEMPTS, TERMINAL, next_check, channel_pause,
 )
 

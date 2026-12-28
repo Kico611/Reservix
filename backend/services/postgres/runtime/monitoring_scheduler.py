@@ -6,7 +6,7 @@ from uuid import UUID
 from sqlalchemy import func, select, text
 from models.operational_alert import OperationalMonitorState
 from repositories.postgres.monitoring_repository import MonitoringRepository
-from services.postgres.maintenance_scheduler import require_local_database
+from services.postgres.runtime.maintenance_scheduler import require_local_database
 
 logger = logging.getLogger(__name__)
 LOCK_KEY = 'reservix:operational-monitor:v1'

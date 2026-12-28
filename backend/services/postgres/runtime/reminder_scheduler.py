@@ -47,7 +47,7 @@ class ReminderScheduler:
                 raise RuntimeError("Reminder scheduler requires an active Pro channel with one active salon")
 
     def _enqueue(self, session) -> list[int]:
-        from services.postgres.reminder_queue import ReminderQueue
+        from services.postgres.messaging.reminder_queue import ReminderQueue
         return ReminderQueue(session).enqueue_due(
             channel_id=self.channel_id, limit=self.batch_size)
 

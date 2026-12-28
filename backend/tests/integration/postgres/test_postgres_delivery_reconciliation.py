@@ -42,7 +42,7 @@ class TestPostgresDeliveryReconciliation(unittest.TestCase):
 
     def service(self, *, status="delivered", code=200):
         from integrations.whatsapp.v2.credentials import EnvironmentCredentialResolver
-        from services.postgres.delivery_reconciliation import DeliveryReconciliation
+        from services.postgres.messaging.delivery_reconciliation import DeliveryReconciliation
         def handler(request):
             self.calls.append(request.method)
             return httpx.Response(code, json={"id": self.provider_id, "from_me": True, "status": status})

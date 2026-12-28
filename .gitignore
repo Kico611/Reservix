@@ -30,3 +30,10 @@ htmlcov/
 # Local one-off Reservix migration/patch and sandbox scripts
 /apply_*.py
 /backend/test_existing_pro_sandbox*.py
+
+# Reservix local installers and benchmark artifacts
+/backend/apply_*.py
+/backend/artifacts/
+/backend/load_smoke.json
+/backend/load_report.json
+/backend/stress_report.json

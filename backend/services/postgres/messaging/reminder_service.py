@@ -6,8 +6,8 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 from repositories.postgres import ChannelRepository, EmployeeRepository, ServiceRepository
 from repositories.postgres.reminder_repository import ReminderRepository
-from services.postgres.reminder_policy import eligible_due_at
-from services.postgres.reminder_recipient import resolve_recipient
+from services.postgres.messaging.reminder_policy import eligible_due_at
+from services.postgres.messaging.reminder_recipient import resolve_recipient
 from messages.reminder_formatter import format_reminder
 
 

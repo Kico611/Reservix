@@ -11,7 +11,7 @@ class TestHealthScheduler(unittest.TestCase):
         from sqlalchemy import text
         from core.database import SessionLocal, engine
         from models.whatsapp_channel import WhatsAppChannel
-        from services.postgres.health_scheduler import HealthScheduler
+        from services.postgres.runtime.health_scheduler import HealthScheduler
         from integrations.whatsapp.v2.whapi_channel_health import ChannelHealth, HealthObservation
         self.assertIn(engine.url.host, {"localhost", "127.0.0.1", "::1"})
         self.factory = SessionLocal

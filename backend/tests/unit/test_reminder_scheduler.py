@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 from uuid import uuid4
 
-from services.postgres.reminder_scheduler import ReminderScheduler, try_channel_lock
+from services.postgres.runtime.reminder_scheduler import ReminderScheduler, try_channel_lock
 
 
 class TestReminderScheduler(unittest.IsolatedAsyncioTestCase):
@@ -59,7 +59,7 @@ class TestReminderScheduler(unittest.IsolatedAsyncioTestCase):
             stop.set()
             return 1
         self.scheduler.run_once = AsyncMock(side_effect=tick)
-        with self.assertLogs('services.postgres.reminder_scheduler', level='INFO'):
+        with self.assertLogs('services.postgres.runtime.reminder_scheduler', level='INFO'):
             await asyncio.wait_for(self.scheduler.run_forever(stop), timeout=2)
         self.assertEqual(attempts, 2)
 

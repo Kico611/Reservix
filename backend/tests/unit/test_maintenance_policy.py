@@ -29,7 +29,7 @@ class TestMaintenancePolicy(unittest.TestCase):
 
 class TestMaintenanceLoop(unittest.IsolatedAsyncioTestCase):
     async def test_loop_recovers_after_error_and_stops(self):
-        from services.postgres.maintenance_scheduler import MaintenanceScheduler
+        from services.postgres.runtime.maintenance_scheduler import MaintenanceScheduler
         scheduler = MaintenanceScheduler(session_factory=None, poll_seconds=0.01)
         stop = asyncio.Event()
         reached = asyncio.Event()

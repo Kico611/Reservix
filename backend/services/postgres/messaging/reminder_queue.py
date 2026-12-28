@@ -14,8 +14,8 @@ from models.outbound_message import OutboundMessage
 from models.reminder import AppointmentReminder
 from repositories.postgres import ChannelRepository
 from repositories.postgres.outbox_repository import OutboxRepository
-from services.postgres.reminder_service import ReminderService
-from services.postgres.reminder_policy import CATCH_UP
+from services.postgres.messaging.reminder_service import ReminderService
+from services.postgres.messaging.reminder_policy import CATCH_UP
 
 REMINDER_KEY = "reminder_appointment_id"
 

@@ -8,7 +8,7 @@ from conversations.v2.states import ConversationState
 from integrations.whatsapp.v2.contracts import ChannelConfig, IncomingMessage
 from repositories.postgres.outbox_repository import OutboxRepository
 from repositories.postgres.session_repository import SessionRepository
-from services.postgres.booking_service import utc_now
+from services.postgres.booking.booking_service import utc_now
 
 
 class ConversationMessageHandler:

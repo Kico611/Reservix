@@ -1,5 +1,5 @@
 import unittest
-from services.postgres.reminder_recipient import resolve_recipient
+from services.postgres.messaging.reminder_recipient import resolve_recipient
 
 
 class TestReminderRecipient(unittest.TestCase):

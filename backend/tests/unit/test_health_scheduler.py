@@ -1,7 +1,7 @@
 import unittest
 from datetime import timedelta
 from integrations.whatsapp.v2.whapi_channel_health import ChannelHealth, HealthObservation
-from services.postgres.health_scheduler import interval_for
+from services.postgres.runtime.health_scheduler import interval_for
 
 
 class TestHealthSchedulePolicy(unittest.TestCase):

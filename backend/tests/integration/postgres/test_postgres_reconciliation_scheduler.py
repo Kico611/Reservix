@@ -10,7 +10,7 @@ class TestPostgresReconciliationScheduler(unittest.TestCase):
         from core.database import SessionLocal
         from sqlalchemy import text
         from repositories.postgres import ChannelRepository
-        from services.postgres.reconciliation_scheduler import ReconciliationScheduler
+        from services.postgres.runtime.reconciliation_scheduler import ReconciliationScheduler
         self.factory = SessionLocal
         with self.factory.begin() as session:
             self.assertEqual(session.scalar(text('SELECT current_database()')), 'reservix_dev')
@@ -68,7 +68,7 @@ class TestPostgresReconciliationScheduler(unittest.TestCase):
         self.assertIsNone(self.worker._claim())
 
     def test_persistent_rate_gate(self):
-        from services.postgres.reconciliation_scheduler import ReconciliationScheduler
+        from services.postgres.runtime.reconciliation_scheduler import ReconciliationScheduler
         first = self.enqueue(age=20)
         second = self.enqueue(age=10)
         self.assertEqual(self.worker._claim().outbox_id, first)

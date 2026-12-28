@@ -24,7 +24,7 @@ from integrations.whatsapp.v2.exceptions import (
     ChannelUnavailableError,
 )
 
-from services.postgres.webhook_processor import (
+from services.postgres.messaging.webhook_processor import (
     WebhookProcessor,
     WebhookProcessingResult,
 )
@@ -445,7 +445,7 @@ class TestWebhookV2(unittest.TestCase):
 
     def test_security_invalid_database_text_is_ignored(self):
         import json
-        from services.postgres.webhook_processor import WebhookProcessingResult
+        from services.postgres.messaging.webhook_processor import WebhookProcessingResult
         self.processor.process_batch.return_value = WebhookProcessingResult(processed=0, duplicates=0)
         for text in ("Ivan\x00Maric", "Ivan\ud800Maric"):
             with self.subTest(text=repr(text)):
@@ -470,7 +470,7 @@ class TestWebhookV2(unittest.TestCase):
         self.assertEqual(message.text, raw["text"]["body"])
 
     def test_security_group_and_outbound_messages_never_reach_handler(self):
-        from services.postgres.webhook_processor import WebhookProcessingResult
+        from services.postgres.messaging.webhook_processor import WebhookProcessingResult
         self.processor.process_batch.return_value = WebhookProcessingResult(processed=0, duplicates=0)
         for fields in ({"chat_id": "123456@g.us"}, {"from_me": True}, {"from_me": 0}):
             payload = self.payload()

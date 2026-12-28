@@ -35,7 +35,7 @@ class TestMultiChannelRuntimePostgres(unittest.IsolatedAsyncioTestCase):
             session.execute(delete(WhatsAppChannel).where(WhatsAppChannel.id.in_(self.ids)))
 
     def test_validate_explicit_channels_and_independent_secrets(self):
-        from services.postgres.multi_channel_runtime import validate_channels
+        from services.postgres.runtime.multi_channel_runtime import validate_channels
         from integrations.whatsapp.v2.credentials import EnvironmentCredentialResolver
         from integrations.whatsapp.v2.webhook_auth import WebhookAuthenticator
         resolver = EnvironmentCredentialResolver({'RESERVIX_WHATSAPP_TEST_0': 'test-token-0',
@@ -52,8 +52,8 @@ class TestMultiChannelRuntimePostgres(unittest.IsolatedAsyncioTestCase):
             validate_channels(**args)
 
     async def test_blocked_channel_does_not_stop_other_channel(self):
-        from services.postgres.multi_channel_runtime import ChannelJob, run_group
-        from services.postgres.outbox_worker import OutboxWorker
+        from services.postgres.runtime.multi_channel_runtime import ChannelJob, run_group
+        from services.postgres.runtime.outbox_worker import OutboxWorker
         from repositories.postgres.outbox_repository import OutboxRepository
         from repositories.postgres.channel_circuit_repository import ChannelCircuitRepository
         from integrations.whatsapp.v2.gateway import WhatsAppGateway

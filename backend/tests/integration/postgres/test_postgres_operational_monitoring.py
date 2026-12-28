@@ -112,7 +112,7 @@ class TestOperationalMonitoring(unittest.TestCase):
 
     def test_global_lock_prevents_overlapping_cycle(self):
         from sqlalchemy import func, select
-        from services.postgres.monitoring_scheduler import MonitoringScheduler, LOCK_KEY
+        from services.postgres.runtime.monitoring_scheduler import MonitoringScheduler, LOCK_KEY
         scheduler = MonitoringScheduler(session_factory=self.factory, channel_ids=self.ids, outbox=True)
         with self.factory.begin() as s:
             self.assertTrue(s.scalar(select(func.pg_try_advisory_xact_lock(func.hashtextextended(LOCK_KEY, 0)))))

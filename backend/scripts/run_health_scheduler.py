@@ -12,7 +12,7 @@ def main():
     parser.add_argument("--watch", action="store_true")
     args = parser.parse_args()
     from core.database import SessionLocal, engine
-    from services.postgres.health_scheduler import HealthScheduler
+    from services.postgres.runtime.health_scheduler import HealthScheduler
     from models.whatsapp_channel import WhatsAppChannel
     if engine.url.host not in {"localhost", "127.0.0.1", "::1"}:
         raise SystemExit("Local database required")

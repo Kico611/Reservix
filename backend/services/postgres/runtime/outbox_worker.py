@@ -70,7 +70,7 @@ class OutboxWorker:
 
     def _reminder_can_dispatch(self, claim: ClaimedMessage) -> bool:
         # Lazy import keeps normal webhook traffic independent of reminder code.
-        from services.postgres.reminder_queue import ReminderQueue
+        from services.postgres.messaging.reminder_queue import ReminderQueue
         with self.session_factory.begin() as session:
             return ReminderQueue(session).can_dispatch(claim)
 

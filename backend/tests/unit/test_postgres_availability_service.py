@@ -3,7 +3,7 @@ import unittest
 from datetime import date, time, datetime, timezone
 from zoneinfo import ZoneInfo
 
-from services.postgres.availability_service import (
+from services.postgres.booking.availability_service import (
     generate_free_intervals,
     merge_intervals,
     local_datetime_to_utc,

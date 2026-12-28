@@ -15,7 +15,7 @@ from services.postgres import (
     CustomerService,
 )
 
-from services.postgres.booking_service import (
+from services.postgres.booking.booking_service import (
     utc_now,
 )
 

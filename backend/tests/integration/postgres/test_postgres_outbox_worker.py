@@ -14,7 +14,7 @@ class TestPostgresOutboxWorker(unittest.IsolatedAsyncioTestCase):
         from core.database import SessionLocal
         from repositories.postgres import ChannelRepository
         from integrations.whatsapp.v2.gateway import WhatsAppGateway
-        from services.postgres.outbox_worker import OutboxWorker
+        from services.postgres.runtime.outbox_worker import OutboxWorker
 
         self.factory = SessionLocal
         # Committed fixtures allow independent transactions and DB connections.
@@ -121,7 +121,7 @@ class TestPostgresOutboxWorker(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.row(row_id).status, "sent")
 
     async def test_confirmation_text_fallback_has_no_numeric_prompt(self):
-        from services.postgres.outbox_worker import OutboxWorker
+        from services.postgres.runtime.outbox_worker import OutboxWorker
         row_id = self.enqueue(text="POTVRDI ABC12345", allow_numeric=False,
                               options=[{"id": "confirm_1", "title": "Potvrdi rezervaciju"}])
         worker = OutboxWorker(session_factory=self.factory, gateway=self.gateway,
@@ -153,7 +153,7 @@ class TestPostgresOutboxWorker(unittest.IsolatedAsyncioTestCase):
 
     async def test_opt_in_retry_backoff_and_attempt_limit(self):
         from integrations.whatsapp.v2.exceptions import MessageRejectedError
-        from services.postgres.outbox_worker import OutboxWorker
+        from services.postgres.runtime.outbox_worker import OutboxWorker
         row_id = self.enqueue()
         worker = OutboxWorker(session_factory=self.factory, gateway=self.gateway,
                               channel_id=self.channel_id, retry_http_429=True, max_attempts=2)
@@ -255,7 +255,7 @@ class TestPostgresOutboxWorker(unittest.IsolatedAsyncioTestCase):
 
     async def test_local_timeout_is_unknown(self):
         import asyncio
-        from services.postgres.outbox_worker import OutboxWorker
+        from services.postgres.runtime.outbox_worker import OutboxWorker
         row_id = self.enqueue()
         worker = OutboxWorker(session_factory=self.factory, gateway=self.gateway,
                               channel_id=self.channel_id, send_timeout=0.5)

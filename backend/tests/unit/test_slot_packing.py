@@ -1,6 +1,6 @@
 import unittest
 from datetime import datetime, timedelta, timezone
-from services.postgres.slot_packing import free_segments, packed_intervals, exact_interval
+from services.postgres.booking.slot_packing import free_segments, packed_intervals, exact_interval
 
 
 def at(hour, minute=0, second=0):

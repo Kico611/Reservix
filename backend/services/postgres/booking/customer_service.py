@@ -17,17 +17,17 @@ from repositories.postgres import (
     ChannelRepository,
 )
 
-from services.postgres.availability_service import (
+from services.postgres.booking.availability_service import (
     AvailableSlot,
 )
 
-from services.postgres.booking_service import (
+from services.postgres.booking.booking_service import (
     BookingService,
     BookingResult,
     utc_now,
 )
 
-from services.postgres.exceptions import (
+from services.postgres.booking.exceptions import (
     InvalidBookingError,
     AppointmentNotFoundError,
     CustomerNameRequiredError,

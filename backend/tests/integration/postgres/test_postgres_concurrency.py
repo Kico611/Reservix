@@ -22,8 +22,8 @@ class TestPostgresConcurrency(unittest.TestCase):
             ServiceRepository, ScheduleRepository, ChannelRepository,
         )
         from integrations.whatsapp.v2.contracts import ChannelConfig
-        from services.postgres.conversation_message_handler import ConversationMessageHandler
-        from services.postgres.webhook_processor import WebhookProcessor
+        from services.postgres.messaging.conversation_message_handler import ConversationMessageHandler
+        from services.postgres.messaging.webhook_processor import WebhookProcessor
 
         url = engine.url
         if (url.get_backend_name() != "postgresql"

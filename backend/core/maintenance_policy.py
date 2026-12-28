@@ -25,9 +25,12 @@ class MaintenanceCounts:
     sessions_deleted: int = 0
     buckets_deleted: int = 0
     messages_expired: int = 0
+    auth_sessions_deleted: int = 0
+    password_setups_deleted: int = 0
 
     def interval(self, limit: int) -> timedelta:
         validate_batch(limit)
-        if max(self.sessions_deleted, self.buckets_deleted, self.messages_expired) >= limit:
+        if max(self.sessions_deleted, self.buckets_deleted, self.messages_expired,
+               self.auth_sessions_deleted, self.password_setups_deleted) >= limit:
             return BACKLOG_INTERVAL
         return NORMAL_INTERVAL

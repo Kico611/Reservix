@@ -57,6 +57,8 @@ class MaintenanceScheduler:
             state.sessions_deleted = counts.sessions_deleted
             state.buckets_deleted = counts.buckets_deleted
             state.messages_expired = counts.messages_expired
+            state.auth_sessions_deleted = counts.auth_sessions_deleted
+            state.password_setups_deleted = counts.password_setups_deleted
         return counts  # Work and checkpoint committed together.
 
     async def run_forever(self, stop: asyncio.Event):
@@ -64,8 +66,9 @@ class MaintenanceScheduler:
             try:
                 counts = await asyncio.to_thread(self.run_once)
                 if counts is not None:
-                    logger.info("Database maintenance completed sessions=%s buckets=%s expired=%s",
-                                counts.sessions_deleted, counts.buckets_deleted, counts.messages_expired)
+                    logger.info("Database maintenance completed sessions=%s buckets=%s expired=%s auth_sessions=%s setups=%s",
+                                counts.sessions_deleted, counts.buckets_deleted, counts.messages_expired,
+                                counts.auth_sessions_deleted, counts.password_setups_deleted)
             except Exception:
                 logger.error("Database maintenance failed; transaction rolled back; retry on next poll")
             if not stop.is_set():

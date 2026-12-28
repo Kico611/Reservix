@@ -4,6 +4,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 from core.webhook_security import strict_json_loads
+from services.auth.cookie_policy import session_cookie
 from services.auth.session_policy import COOKIE_NAME
 from services.auth.session_service import LoginBusy, LoginLimited
 from services.auth.authorization_service import AuthenticationRequired, AccessDenied
@@ -79,14 +80,14 @@ def create_account_router(service, *, secure, origins):
         for key in ('tenant_id', 'salon_id', 'employee_id'):
             data[key] = parse_id(data.get(key))
         data.setdefault('full_name', None)
-        result = await call(service.create_account, request.cookies.get(COOKIE_NAME), **data)
+        result = await call(service.create_account, session_cookie(request.headers.getlist("cookie")), **data)
         return JSONResponse(result, status_code=201, headers=NO_STORE)
 
     @router.post('/accounts/{user_id}/reset-password')
     async def reset(user_id: str, request: Request):
         require_origin(request, origins)
         data = await read_payload(request, (), ('tenant_id',))
-        result = await call(service.reset_password, request.cookies.get(COOKIE_NAME),
+        result = await call(service.reset_password, session_cookie(request.headers.getlist("cookie")),
                             user_id=parse_id(user_id), tenant_id=parse_id(data.get('tenant_id')))
         return JSONResponse(result, headers=NO_STORE)
 
@@ -101,13 +102,13 @@ def create_account_router(service, *, secure, origins):
     async def change(request: Request):
         require_origin(request, origins)
         data = await read_payload(request, ('current_password', 'new_password'))
-        await call(service.change_password, request.cookies.get(COOKIE_NAME), **data)
+        await call(service.change_password, session_cookie(request.headers.getlist("cookie")), **data)
         return clear_session()
 
     @router.post('/logout-all', status_code=204)
     async def logout_all(request: Request):
         require_origin(request, origins)
-        await call(service.revoke_all, request.cookies.get(COOKIE_NAME))
+        await call(service.revoke_all, session_cookie(request.headers.getlist("cookie")))
         return clear_session()
 
     return router

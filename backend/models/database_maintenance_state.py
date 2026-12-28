@@ -9,6 +9,7 @@ class DatabaseMaintenanceState(Base):
     __tablename__ = "database_maintenance_state"
     __table_args__ = (
         CheckConstraint("id = 1", name="singleton"),
+        CheckConstraint("auth_sessions_deleted >= 0 AND password_setups_deleted >= 0", name="nonnegative_auth_counts"),
         CheckConstraint("run_count >= 0 AND sessions_deleted >= 0 AND buckets_deleted >= 0 AND messages_expired >= 0", name="nonnegative_counts"),
     )
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
@@ -18,3 +19,5 @@ class DatabaseMaintenanceState(Base):
     sessions_deleted: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     buckets_deleted: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     messages_expired: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    auth_sessions_deleted: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    password_setups_deleted: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))

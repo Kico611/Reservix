@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 from core.webhook_security import strict_json_loads
+from services.auth.cookie_policy import session_cookie
 from services.auth.session_policy import COOKIE_NAME, session_lifetime
 from services.auth.session_service import LoginBusy, LoginLimited, LoginRejected
 
@@ -86,7 +87,7 @@ def create_auth_router(service, *, secure, origins):
 
     @router.get("/me")
     async def me(request: Request):
-        user = await run_in_threadpool(service.current_user, request.cookies.get(COOKIE_NAME))
+        user = await run_in_threadpool(service.current_user, session_cookie(request.headers.getlist("cookie")))
         if user is None:
             fail(401, "Authentication required")
         return JSONResponse(user, headers=NO_STORE)
@@ -94,7 +95,7 @@ def create_auth_router(service, *, secure, origins):
     @router.post("/logout", status_code=204)
     async def logout(request: Request):
         require_origin(request, origins)
-        await run_in_threadpool(service.logout, request.cookies.get(COOKIE_NAME))
+        await run_in_threadpool(service.logout, session_cookie(request.headers.getlist("cookie")))
         response = Response(status_code=204, headers=NO_STORE)
         response.delete_cookie(COOKIE_NAME, path="/", secure=secure, httponly=True, samesite="strict")
         return response

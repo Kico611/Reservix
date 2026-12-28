@@ -51,4 +51,4 @@ See `docs/auth_sessions.md` for login, session policy and local superadmin boots
 
 See `docs/auth_roles.md` for remembered login and scoped authorization guards.
 
-See `docs/auth_accounts.md` for account provisioning, one-time setup codes, password change and session revocation.
+Local authentication uses PostgreSQL, Argon2id, revocable HttpOnly cookie sessions, scoped roles and one-use setup codes. Maintenance removes expired authentication records; audit events are retained.

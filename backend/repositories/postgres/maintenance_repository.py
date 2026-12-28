@@ -3,6 +3,7 @@ from sqlalchemy import delete, select, tuple_
 from core.maintenance_policy import BATCH_SIZE, cutoffs, validate_batch, MaintenanceCounts
 from models.conversation_session import ConversationSession
 from models.rate_limit_bucket import RateLimitBucket
+from repositories.postgres.auth_cleanup_repository import AuthCleanupRepository
 from repositories.postgres.outbox_dispatch_repository import OutboxDispatchRepository
 
 
@@ -52,4 +53,7 @@ class MaintenanceRepository:
         sessions = self.delete_sessions(cutoff=session_cutoff, limit=limit)
         buckets = self.delete_buckets(cutoff_window=bucket_cutoff, limit=limit)
         messages = OutboxDispatchRepository(self.session).expire_pending(limit=limit)
-        return MaintenanceCounts(sessions, buckets, messages)
+        auth = AuthCleanupRepository(self.session)
+        auth_sessions = auth.delete_sessions(now=now, limit=limit)
+        setups = auth.delete_setups(now=now, limit=limit)
+        return MaintenanceCounts(sessions, buckets, messages, auth_sessions, setups)

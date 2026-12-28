@@ -22,7 +22,7 @@ class TestLocalAuthFoundation(unittest.TestCase):
         self.assertFalse(needs_rehash(a))
 
     def test_password_bounds(self):
-        for value in (None, "short", "x" * 1025, "\ud800" * 15):
+        for value in (None, "short", "abcd!", "abcdef", "123456", "abcde ", "x" * 1024 + "!", "\ud800" * 15):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 hash_password(value)
 
@@ -31,7 +31,18 @@ class TestLocalAuthFoundation(unittest.TestCase):
             self.assertFalse(verify_password("long synthetic password", value))
 
     def test_password_is_not_trimmed(self):
-        password = " synthetic password 123 "
+        password = " synthetic password 123! "
         stored = hash_password(password)
         self.assertTrue(verify_password(password, stored))
         self.assertFalse(verify_password(password.strip(), stored))
+
+    def test_new_password_policy(self):
+        for password in ("abcde!", "12345@", "čćžšđ#", "😀😀😀😀😀!"):
+            with self.subTest(password=password):
+                self.assertTrue(verify_password(password, hash_password(password)))
+
+    def test_existing_hash_still_verifies(self):
+        from argon2 import PasswordHasher
+        old_password = "old password without punctuation"
+        stored = PasswordHasher().hash(old_password)
+        self.assertTrue(verify_password(old_password, stored))

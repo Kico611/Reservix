@@ -1,8 +1,15 @@
 {
-  "short_name": "React App",
-  "name": "Create React App Sample",
-  "start_url": ".",
+  "short_name": "Reservix",
+  "name": "Reservix",
+  "start_url": "/",
   "display": "standalone",
-  "theme_color": "#000000",
-  "background_color": "#ffffff"
+  "theme_color": "#0a100d",
+  "background_color": "#0a100d",
+  "icons": [
+    {
+      "src": "/calendar.png",
+      "sizes": "any",
+      "type": "image/png"
+    }
+  ]
 }

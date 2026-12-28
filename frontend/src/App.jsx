@@ -1,97 +1,37 @@
-// App.jsx
-import {
-  BrowserRouter as Router,
-  Routes,
-  Route,
-  useLocation,
-} from "react-router-dom";
-import { useState, useEffect } from "react";
-import { onAuthStateChanged } from "firebase/auth";
-import { auth } from "./firebase";
-import ProtectedRoute from "./components/ProtectedRoute";
-import { SalonProvider } from "./context/SalonContext";
-import Home from "./pages/Home";
-import Calendar from "./pages/Calendar";
-import Settings from "./pages/Settings";
-import Profile from "./pages/Profile";
-import Login from "./pages/Login";
-import BottomNav from "./components/BottomNav";
-import "../src/styles/App.css";
+import {useEffect, useState} from 'react';
+import {BrowserRouter, Navigate, Route, Routes, useNavigate} from 'react-router-dom';
+import {authApi} from './features/auth/authApi';
+import {LoginPage, SetupPage} from './features/auth/AuthPage';
+import {SessionScreen, SessionStatus} from './features/auth/SessionScreen';
+import './styles/base.css';
 
 function AppContent() {
+  const navigate = useNavigate();
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
-  const location = useLocation();
-
+  const [error, setError] = useState('');
+  const [retry, setRetry] = useState(0);
+  const [setupComplete,setSetupComplete] = useState(false);
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
-      setUser(currentUser);
-      setLoading(false);
+    const controller = new AbortController();
+    setLoading(true); setError('');
+    authApi.me(controller.signal).then(profile => {
+      if (!controller.signal.aborted) { setUser(profile); setLoading(false); }
+    }).catch(err => {
+      if (!controller.signal.aborted) { setError(err.message); setLoading(false); }
     });
-
-    return () => unsubscribe();
-  }, []);
-
-  if (loading) return <div>Loading...</div>; // loader dok se auth učitava
-
-  const showBottomNav = user && location.pathname !== "/login";
-
-  return (
-    <>
-      <main className="content">
-        <Routes>
-          {/* Login ruta */}
-          <Route path="/login" element={<Login setUser={setUser} />} />
-
-          {/* Protected rute */}
-          <Route
-            path="/"
-            element={
-              <ProtectedRoute user={user}>
-                <Home user={user} />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/raspored"
-            element={
-              <ProtectedRoute user={user}>
-                <Calendar user={user} />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/postavke"
-            element={
-              <ProtectedRoute user={user}>
-                <Settings user={user} />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/profil"
-            element={
-              <ProtectedRoute user={user}>
-                <Profile user={user} />
-              </ProtectedRoute>
-            }
-          />
-        </Routes>
-      </main>
-
-      {showBottomNav && <BottomNav />}
-    </>
-  );
+    return () => controller.abort();
+  }, [retry]);
+  function onLogin(profile) { setUser(profile); setSetupComplete(false); navigate('/', {replace:true}); }
+  function onLogout() { setUser(null); setSetupComplete(false); navigate('/login',{replace:true}); }
+  function onSetup() { setSetupComplete(true); navigate('/login',{replace:true}); }
+  if (loading || error) return <SessionStatus error={error} retry={()=>setRetry(value=>value+1)}/>;
+  return <Routes>
+    <Route path="/login" element={user ? <Navigate to="/" replace/> : <LoginPage onLogin={onLogin} setupComplete={setupComplete}/>}/>
+    <Route path="/setup-password" element={user ? <Navigate to="/" replace/> : <SetupPage onComplete={onSetup}/>}/>
+    <Route path="/" element={user ? <SessionScreen user={user} onLogout={onLogout}/> : <Navigate to="/login" replace/>}/>
+    <Route path="*" element={<Navigate to={user ? '/' : '/login'} replace/>}/>
+  </Routes>;
 }
 
-export default function App() {
-  return (
-    <Router>
-      <SalonProvider>
-        <div className="app">
-          <AppContent />
-        </div>
-      </SalonProvider>
-    </Router>
-  );
-}
+export default function App() { return <BrowserRouter><AppContent/></BrowserRouter>; }

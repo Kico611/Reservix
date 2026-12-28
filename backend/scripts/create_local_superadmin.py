@@ -12,7 +12,7 @@ def main():
             or engine.url.host not in {"localhost", "127.0.0.1", "::1"}):
         raise SystemExit("Only local reservix_dev is allowed")
     email = normalize_email(input("New superadmin email: "))
-    password = getpass("Password (at least 15 characters): ")
+    password = getpass("Password (at least 6 characters, including a special character): ")
     if password != getpass("Repeat password: "):
         raise SystemExit("Passwords do not match")
     hashed = hash_password(password)

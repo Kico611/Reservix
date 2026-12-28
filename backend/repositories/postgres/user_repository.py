@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from models import (
     User,
     AuthSession,
+    PasswordSetup,
     Membership,
     Tenant,
     Salon,
@@ -103,6 +104,7 @@ class UserRepository:
         user.is_active = is_active
         if not is_active:
             self.session.execute(delete(AuthSession).where(AuthSession.user_id == user_id))
+            self.session.execute(delete(PasswordSetup).where(PasswordSetup.user_id == user_id))
 
         self.session.flush()
 

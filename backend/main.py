@@ -12,6 +12,8 @@ from starlette.concurrency import run_in_threadpool
 
 from api.webhook_v2 import create_webhook_v2_router
 from api.auth.router import auth_settings, create_auth_router
+from api.auth.account_router import create_account_router
+from services.auth.account_service import AuthAccountService
 from services.auth.session_service import AuthSessionService
 from core.config import CORS_ORIGINS, LOG_LEVEL
 from core.logging_config import setup_logging
@@ -58,6 +60,8 @@ def _check_database() -> None:
         connection.execute(text("SELECT disposition FROM processed_webhook_messages LIMIT 1"))
         connection.execute(text("SELECT 1 FROM rate_limit_buckets LIMIT 1"))
         connection.execute(text("SELECT 1 FROM auth_sessions LIMIT 1"))
+        connection.execute(text("SELECT 1 FROM password_setups LIMIT 1"))
+        connection.execute(text("SELECT 1 FROM auth_account_events LIMIT 1"))
 
 
 def _check_reconciliation_database() -> None:
@@ -248,6 +252,8 @@ def create_app() -> FastAPI:
     cookie_secure, auth_origins = auth_settings()
     app.include_router(create_auth_router(AuthSessionService(SessionLocal),
                                           secure=cookie_secure, origins=auth_origins))
+    app.include_router(create_account_router(AuthAccountService(SessionLocal),
+                                             secure=cookie_secure, origins=auth_origins))
 
     @app.get("/health/live")
     async def live():

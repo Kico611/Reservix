@@ -50,3 +50,5 @@ See `docs/local_auth_foundation.md` for the local account migration and next ste
 See `docs/auth_sessions.md` for login, session policy and local superadmin bootstrap.
 
 See `docs/auth_roles.md` for remembered login and scoped authorization guards.
+
+See `docs/auth_accounts.md` for account provisioning, one-time setup codes, password change and session revocation.

@@ -77,3 +77,6 @@ __all__.extend(["OperationalAlert", "OperationalMonitorState"])
 
 from models.auth_session import AuthSession
 __all__.append("AuthSession")
+
+from models.auth_account import PasswordSetup, AuthAccountEvent
+__all__.extend(["PasswordSetup", "AuthAccountEvent"])

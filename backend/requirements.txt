@@ -1,6 +1,6 @@
 fastapi
 uvicorn
-firebase-admin
+argon2-cffi>=23.1,<26
 python-dotenv
 httpx
 SQLAlchemy>=2.0,<3

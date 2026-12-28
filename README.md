@@ -14,7 +14,7 @@ backend independently of the existing v1 production system.
 - Single explicitly configured sandbox outbound worker for now. Production
   multi-channel dispatch, delivery receipts, monitoring and load tests are pending.
 - Existing React frontend is still the v1 implementation; admin REST API and
-  Firebase Auth authorization for v2 are pending. Do not connect it to v2 yet.
+  local authentication endpoints for v2 are pending. Do not connect it to v2 yet.
 - `website/` contains the independent marketing website.
 
 ## Layout

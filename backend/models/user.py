@@ -21,13 +21,14 @@ class User(Base):
     __tablename__ = "users"
 
     __table_args__ = (
-        UniqueConstraint(
-            "firebase_uid",
-            name="uq_users_firebase_uid"
+        UniqueConstraint("email", name="uq_users_email"),
+        CheckConstraint(
+            "email IS NULL OR (email = lower(btrim(email)) AND length(email) > 0)",
+            name="canonical_email"
         ),
         CheckConstraint(
-            "length(trim(firebase_uid)) > 0",
-            name="valid_firebase_uid"
+            "password_hash IS NULL OR email IS NOT NULL",
+            name="password_requires_email"
         ),
     )
 
@@ -37,9 +38,9 @@ class User(Base):
         default=uuid4
     )
 
-    firebase_uid: Mapped[str] = mapped_column(
-        String(128),
-        nullable=False
+    password_hash: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True
     )
 
     email: Mapped[str | None] = mapped_column(

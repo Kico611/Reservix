@@ -7,11 +7,6 @@ from dotenv import load_dotenv
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
-# Reserved for the future Firebase Auth integration (not Firestore).
-FIREBASE_CREDENTIALS_PATH = BASE_DIR / os.getenv(
-    "FIREBASE_CREDENTIALS_PATH", "serviceAccountKey.json"
-)
-
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
 CORS_ORIGINS = [
     origin.strip()

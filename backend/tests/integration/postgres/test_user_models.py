@@ -66,7 +66,6 @@ class TestUserModels(unittest.TestCase):
                 )
 
                 user = User(
-                    firebase_uid="test-firebase-user",
                     email="test@example.com",
                     full_name="Test User"
                 )
@@ -93,9 +92,11 @@ class TestUserModels(unittest.TestCase):
                     name="Ivan"
                 )
 
+                employee_c = Employee(salon_id=salon_c.id, name="Cross-tenant worker")
                 session.add_all([
                     employee_a,
-                    employee_b
+                    employee_b,
+                    employee_c
                 ])
 
                 session.flush()
@@ -107,12 +108,13 @@ class TestUserModels(unittest.TestCase):
                     role="owner"
                 )
 
-                # Admin odredjenog salona
+                # Employee membership in the first salon
                 admin = Membership(
                     user_id=user.id,
                     tenant_id=tenant_a.id,
                     salon_id=salon_a.id,
-                    role="admin"
+                    employee_id=employee_a.id,
+                    role="employee"
                 )
 
                 # Employee s vlastitim rasporedom
@@ -147,9 +149,9 @@ class TestUserModels(unittest.TestCase):
 
                 invalid_records = [
                     (
-                        "Duplicate Firebase UID",
+                        "Duplicate account email",
                         User(
-                            firebase_uid="test-firebase-user"
+                            email="test@example.com"
                         )
                     ),
                     (
@@ -166,14 +168,16 @@ class TestUserModels(unittest.TestCase):
                             user_id=user.id,
                             tenant_id=tenant_a.id,
                             salon_id=salon_a.id,
-                            role="admin"
+                            employee_id=employee_a.id,
+                            role="employee"
                         )
                     ),
                     (
-                        "Admin without salon",
+                        "Legacy admin role",
                         Membership(
                             user_id=user.id,
                             tenant_id=tenant_b.id,
+                            salon_id=salon_c.id,
                             role="admin"
                         )
                     ),
@@ -183,7 +187,8 @@ class TestUserModels(unittest.TestCase):
                             user_id=user.id,
                             tenant_id=tenant_a.id,
                             salon_id=salon_c.id,
-                            role="admin"
+                            employee_id=employee_c.id,
+                            role="employee"
                         )
                     ),
                     (

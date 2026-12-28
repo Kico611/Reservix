@@ -1,10 +1,13 @@
 from uuid import UUID
 
-from sqlalchemy import select, or_
+from services.auth.identifiers import normalize_email
+
+from sqlalchemy import delete, select, or_
 from sqlalchemy.orm import Session
 
 from models import (
     User,
+    AuthSession,
     Membership,
     Tenant,
     Salon,
@@ -24,21 +27,11 @@ class UserRepository:
 
     ROLES = {
         "owner",
-        "admin",
         "employee"
     }
 
     def __init__(self, session: Session):
         self.session = session
-
-    @staticmethod
-    def _validate_firebase_uid(firebase_uid: str):
-
-        if not firebase_uid.strip():
-            raise ValueError("Invalid Firebase UID")
-
-        if len(firebase_uid) > 128:
-            raise ValueError("Invalid Firebase UID")
 
     def get_by_id(
         self,
@@ -62,36 +55,18 @@ class UserRepository:
             stmt
         ).one_or_none()
 
-    def get_by_firebase_uid(
-        self,
-        firebase_uid: str
-    ) -> User | None:
-
-        self._validate_firebase_uid(firebase_uid)
-
-        stmt = select(User).where(
-            User.firebase_uid == firebase_uid
-        )
-
-        return self.session.scalars(
-            stmt
-        ).one_or_none()
+    def get_by_email(self, email: str) -> User | None:
+        email = normalize_email(email)
+        stmt = select(User).where(User.email == email)
+        return self.session.scalars(stmt).one_or_none()
 
     def create(
         self,
         *,
-        firebase_uid: str,
-        email: str | None = None,
+        email: str,
         full_name: str | None = None
     ) -> User:
-
-        self._validate_firebase_uid(firebase_uid)
-
-        if email is not None:
-            email = email.strip()
-
-            if not email or len(email) > 255:
-                raise ValueError("Invalid email")
+        email = normalize_email(email)
 
         if full_name is not None:
             full_name = " ".join(full_name.split())
@@ -100,7 +75,6 @@ class UserRepository:
                 raise ValueError("Invalid full name")
 
         user = User(
-            firebase_uid=firebase_uid,
             email=email,
             full_name=full_name,
             is_super_admin=False,
@@ -127,6 +101,8 @@ class UserRepository:
             return None
 
         user.is_active = is_active
+        if not is_active:
+            self.session.execute(delete(AuthSession).where(AuthSession.user_id == user_id))
 
         self.session.flush()
 
@@ -180,13 +156,6 @@ class UserRepository:
             if salon_id is not None or employee_id is not None:
                 raise ValueError(
                     "Owner must have tenant-level scope"
-                )
-
-        elif role == "admin":
-
-            if salon_id is None or employee_id is not None:
-                raise ValueError(
-                    "Admin must have salon-level scope"
                 )
 
         elif role == "employee":
@@ -354,7 +323,7 @@ class UserRepository:
         )
 
         return list(
-            self.session.scalars(stmt).all()
+            self.session.scalars(stmt.execution_options(populate_existing=True)).all()
         )
 
     def set_membership_active(

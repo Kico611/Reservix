@@ -36,7 +36,7 @@ class Membership(Base):
             ondelete="RESTRICT"
         ),
         CheckConstraint(
-            "role IN ('owner', 'admin', 'employee')",
+            "role IN ('owner', 'employee')",
             name="valid_membership_role"
         ),
         CheckConstraint(
@@ -44,12 +44,6 @@ class Membership(Base):
             (
                 role = 'owner'
                 AND salon_id IS NULL
-                AND employee_id IS NULL
-            )
-            OR
-            (
-                role = 'admin'
-                AND salon_id IS NOT NULL
                 AND employee_id IS NULL
             )
             OR

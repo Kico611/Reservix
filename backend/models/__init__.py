@@ -74,3 +74,6 @@ __all__.append("DatabaseMaintenanceState")
 
 from models.operational_alert import OperationalAlert, OperationalMonitorState
 __all__.extend(["OperationalAlert", "OperationalMonitorState"])
+
+from models.auth_session import AuthSession
+__all__.append("AuthSession")

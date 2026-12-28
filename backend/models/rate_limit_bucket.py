@@ -6,8 +6,8 @@ from core.database import Base
 class RateLimitBucket(Base):
     __tablename__ = "rate_limit_buckets"
     __table_args__ = (
-        CheckConstraint("scope IN ('inbound_channel', 'inbound_sender', 'outbound_channel', 'outbound_provider')", name="valid_scope"),
-        CheckConstraint("(scope = 'outbound_provider' AND channel_id IS NULL) OR (scope <> 'outbound_provider' AND channel_id IS NOT NULL)", name="valid_channel"),
+        CheckConstraint("scope IN ('inbound_channel', 'inbound_sender', 'outbound_channel', 'outbound_provider', 'auth_login_global', 'auth_login_email')", name="valid_scope"),
+        CheckConstraint("(scope IN ('outbound_provider', 'auth_login_global', 'auth_login_email') AND channel_id IS NULL) OR (scope NOT IN ('outbound_provider', 'auth_login_global', 'auth_login_email') AND channel_id IS NOT NULL)", name="valid_channel"),
         CheckConstraint("used >= 0", name="nonnegative_used"),
         Index("ix_rate_limit_buckets_channel_id", "channel_id"),
         Index("ix_rate_limit_buckets_window_start", "window_start"),

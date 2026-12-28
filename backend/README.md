@@ -40,3 +40,13 @@ mkdir artifacts\benchmarks
 python -m scripts.load_test --profile smoke --report artifacts/benchmarks/load_smoke.json
 ```
 
+
+## Local account storage
+
+See `docs/local_auth_foundation.md` for the local account migration and next steps.
+
+## Browser authentication
+
+See `docs/auth_sessions.md` for login, session policy and local superadmin bootstrap.
+
+See `docs/auth_roles.md` for remembered login and scoped authorization guards.

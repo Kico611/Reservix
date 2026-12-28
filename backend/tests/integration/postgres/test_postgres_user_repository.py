@@ -82,21 +82,22 @@ class TestUserRepository(unittest.TestCase):
                     name="Ivan"
                 )
 
+                staff_employee = employee_repo.create(
+                    tenant_id=tenant_a.id, salon_id=salon_a.id, name="Staff colleague"
+                )
+
                 # Kreiranje korisnickih racuna
                 owner = user_repo.create(
-                    firebase_uid="repo-owner",
                     email="owner@example.com",
                     full_name="Petar Maric"
                 )
 
                 admin = user_repo.create(
-                    firebase_uid="repo-admin",
                     email="admin@example.com",
                     full_name="Ivana Maric"
                 )
 
                 worker = user_repo.create(
-                    firebase_uid="repo-worker",
                     email="worker@example.com",
                     full_name="Marko Maric"
                 )
@@ -106,9 +107,9 @@ class TestUserRepository(unittest.TestCase):
                 self.assertTrue(owner.is_active)
                 self.assertFalse(owner.is_super_admin)
 
-                # Dohvacanje prema Firebase UID-u
-                result = user_repo.get_by_firebase_uid(
-                    "repo-owner"
+                # Dohvacanje prema emailu
+                result = user_repo.get_by_email(
+                    "OWNER@example.com"
                 )
 
                 self.assertEqual(
@@ -117,18 +118,18 @@ class TestUserRepository(unittest.TestCase):
                 )
 
                 self.assertIsNone(
-                    user_repo.get_by_firebase_uid(
-                        "unknown-user"
+                    user_repo.get_by_email(
+                        "unknown@example.com"
                     )
                 )
 
-                # Duplicirani Firebase UID
+                # Duplicirani email
                 with self.assertRaises(IntegrityError):
 
                     with session.begin_nested():
 
                         user_repo.create(
-                            firebase_uid="repo-owner"
+                            email="owner@example.com"
                         )
 
                 # Owner clanstvo
@@ -144,13 +145,14 @@ class TestUserRepository(unittest.TestCase):
                     owner_membership.salon_id
                 )
 
-                # Admin clanstva za dva salona
+                # Employee memberships for two salons
                 admin_membership_a = (
                     user_repo.assign_membership(
                         user_id=admin.id,
                         tenant_id=tenant_a.id,
                         salon_id=salon_a.id,
-                        role="admin"
+                        employee_id=staff_employee.id,
+                        role="employee"
                     )
                 )
 
@@ -159,7 +161,8 @@ class TestUserRepository(unittest.TestCase):
                         user_id=admin.id,
                         tenant_id=tenant_a.id,
                         salon_id=salon_b.id,
-                        role="admin"
+                        employee_id=other_employee.id,
+                        role="employee"
                     )
                 )
 
@@ -184,7 +187,8 @@ class TestUserRepository(unittest.TestCase):
                     user_id=admin.id,
                     tenant_id=tenant_a.id,
                     salon_id=salon_a.id,
-                    role="admin"
+                    employee_id=staff_employee.id,
+                    role="employee"
                 )
 
                 self.assertEqual(
@@ -192,7 +196,7 @@ class TestUserRepository(unittest.TestCase):
                     admin_membership_a.id
                 )
 
-                # Administrator ima dva clanstva
+                # Employee has two memberships
                 memberships = user_repo.list_memberships(
                     admin.id,
                     tenant_a.id
@@ -234,7 +238,8 @@ class TestUserRepository(unittest.TestCase):
                         user_id=admin.id,
                         tenant_id=tenant_a.id,
                         salon_id=salon_c.id,
-                        role="admin"
+                        employee_id=staff_employee.id,
+                        role="employee"
                     )
 
                 # Djelatnik iz drugog salona
@@ -248,12 +253,13 @@ class TestUserRepository(unittest.TestCase):
                         role="employee"
                     )
 
-                # Admin bez salona
+                # Legacy admin role is not supported
                 with self.assertRaises(ValueError):
 
                     user_repo.assign_membership(
                         user_id=admin.id,
                         tenant_id=tenant_a.id,
+                        salon_id=salon_a.id,
                         role="admin"
                     )
 
@@ -283,7 +289,8 @@ class TestUserRepository(unittest.TestCase):
                         user_id=worker.id,
                         tenant_id=tenant_a.id,
                         salon_id=salon_a.id,
-                        role="admin"
+                        employee_id=staff_employee.id,
+                        role="employee"
                     )
 
                 # Deaktiviranje jednog clanstva

@@ -1,0 +1,88 @@
+import {useEffect, useRef, useState} from 'react';
+import {Navigate, NavLink, Route, Routes, useNavigate} from 'react-router-dom';
+import {authApi} from '../features/auth/authApi';
+import brand from '../features/auth/reservix-logo.svg';
+import {loadWorkspaces} from '../features/workspace/workspaceApi';
+import {navigationFor, selectWorkspace, workspaceKey, roleFor, roleLabel} from '../features/workspace/workspacePolicy';
+import {WorkspaceContext, useWorkspace} from '../features/workspace/WorkspaceContext';
+import AdminIcon from './AdminIcon';
+import styles from './AdminLayout.module.css';
+
+function Section({item}) {
+  const {user, role, workspace} = useWorkspace();
+  if (item.id === 'profile') return <section className={styles.panel}>
+    <h2 className={styles.panelTitle}>Podaci računa</h2>
+    <dl className={styles.details}><dt>Ime</dt><dd>{user.full_name || '—'}</dd><dt>E-mail</dt><dd>{user.email || '—'}</dd><dt>Uloga</dt><dd>{roleLabel(role)}</dd></dl>
+    <p className={styles.muted}>Promjena lozinke i ostale postavke profila dolaze u fazi profila.</p>
+  </section>;
+  return <section className={styles.panel}>
+    <div className={styles.featureIcon}><AdminIcon name={item.icon}/></div>
+    <span className={styles.eyebrow}>{item.id === 'dashboard' ? 'RADNI PROSTOR' : 'U IZRADI'}</span>
+    <h2 className={styles.panelTitle}>{item.id === 'dashboard' ? `Dobro došli, ${user.full_name || user.email || 'korisniče'}.` : item.label}</h2>
+    <p className={styles.muted}>{workspace ? `${workspace.salon_name} · ${roleLabel(role)}` : 'Reservix platforma'}</p>
+    <p className={styles.muted}>{item.description} Ovaj modul još nije povezan s poslovnim podacima.</p>
+  </section>;
+}
+
+export default function AdminLayout({user, onLogout}) {
+  const navigate = useNavigate();
+  const [directory,setDirectory] = useState(null);
+  const [selected,setSelected] = useState('');
+  const [error,setError] = useState('');
+  const [retry,setRetry] = useState(0);
+  const [busy,setBusy] = useState(false);
+  const [logoutError,setLogoutError] = useState('');
+  const logoutLock = useRef(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    loadWorkspaces(controller.signal).then(value => {
+      if (!controller.signal.aborted) {setDirectory(value); setError('');}
+    }).catch(err => {
+      if (controller.signal.aborted) return;
+      if (err.status === 401) {onLogout(); return;}
+      setDirectory(null); setError(err.message);
+    });
+    return () => controller.abort();
+  }, [user.id,retry,onLogout]);
+  async function logout() {
+    if (logoutLock.current) return;
+    logoutLock.current = true; setBusy(true); setLogoutError('');
+    try {await authApi.logout(); onLogout();}
+    catch (err) {setLogoutError(err.message || 'Odjava nije uspjela.');}
+    finally {logoutLock.current = false; setBusy(false);}
+  }
+  const workspace = directory ? selectWorkspace(directory, selected) : null;
+  const role = directory ? roleFor(directory, workspace) : 'unassigned';
+  const menu = directory ? navigationFor(role) : [];
+  const home = role === 'unassigned' ? '/profile' : '/dashboard';
+  const refresh = () => {setDirectory(null);setError('');setRetry(n=>n+1);};
+  return <div className={styles.shell}>
+    <aside className={styles.sidebar}>
+      <div className={styles.brand}><img src={brand} alt="Reservix"/><span className={styles.brandCaption}>UPRAVLJAČKA PLOČA</span></div>
+      {directory && <div className={styles.scope}>
+        <span className={styles.scopeLabel}>{role === 'superadmin' ? 'PLATFORMA' : 'RADNI PROSTOR'}</span>
+        {workspace ? <select className={styles.scopeSelect} aria-label="Odaberi salon" value={workspaceKey(workspace)} onChange={event=>{setSelected(event.target.value);navigate('/dashboard',{replace:true});}}>
+          {directory.workspaces.map(w=><option key={workspaceKey(w)} value={workspaceKey(w)}>{w.tenant_name} · {w.salon_name}{w.employee_name ? ` · ${w.employee_name}` : ''}</option>)}
+        </select> : <span className={styles.scopeName}>{role === 'superadmin' ? 'Reservix platforma' : 'Nema dodijeljenog salona'}</span>}
+        <span className={styles.scopeRole}>{roleLabel(role)}</span>
+      </div>}
+      {directory && <nav className={styles.nav} aria-label="Glavna navigacija">
+        {menu.map(item=><NavLink key={item.id} to={`/${item.id}`} className={({isActive})=>`${styles.navLink} ${isActive ? styles.active : ''}`}><AdminIcon name={item.icon}/><span>{item.label}</span></NavLink>)}
+      </nav>}
+      <div className={styles.sidebarFooter}>Reservix · v2</div>
+    </aside>
+    <div className={styles.body}>
+      <header className={styles.header}>
+        <div className={styles.headerInfo}><span className={styles.eyebrow}>RESERVIX / {directory ? roleLabel(role) : 'PRISTUP'}</span><strong className={styles.headerName}>{workspace?.salon_name || (role === 'superadmin' ? 'Platforma' : 'Moj račun')}</strong></div>
+        <div className={styles.headerActions}><button className={styles.iconButton} type="button" aria-label="Osvježi pristup" onClick={refresh} disabled={!directory}><AdminIcon name="refresh"/></button><div className={styles.identity}><span className={styles.avatar} aria-hidden="true">{(user.full_name || user.email || '?').slice(0,1).toUpperCase()}</span><span className={styles.identityText}>{user.full_name || user.email}</span></div><button className={styles.logout} type="button" disabled={busy} onClick={logout}><AdminIcon name="logout"/><span>{busy ? 'Odjava…' : 'Odjavi se'}</span></button></div>
+      </header>
+      <main className={styles.main}>
+        {logoutError && <p className={styles.error} role="alert">{logoutError}</p>}
+        {!directory ? <section className={styles.panel} role={error ? 'alert' : 'status'}><h1 className={styles.panelTitle}>{error ? 'Pristup nije dostupan' : 'Učitavanje radnog prostora…'}</h1>{error && <><p className={styles.muted}>{error}</p><button className={styles.primary} type="button" onClick={refresh}>Pokušaj ponovno</button></>}</section> : <WorkspaceContext.Provider value={{user,workspace,role,refresh}}>
+          {role === 'unassigned' && <p className={styles.notice} role="status">Vaš račun nema aktivan pristup salonu. Obratite se administratoru.</p>}
+          <Routes><Route index element={<Navigate to={home} replace/>}/>{menu.map(item=><Route key={item.id} path={item.id} element={<><div className={styles.pageHeader}><h1 className={styles.pageTitle}>{item.label}</h1><p className={styles.muted}>{item.description}</p></div><Section item={item}/></>}/>)}<Route path="*" element={<Navigate to={home} replace/>}/></Routes>
+        </WorkspaceContext.Provider>}
+      </main>
+    </div>
+  </div>;
+}

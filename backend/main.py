@@ -13,6 +13,8 @@ from starlette.concurrency import run_in_threadpool
 from api.webhook_v2 import create_webhook_v2_router
 from api.auth.router import auth_settings, create_auth_router
 from api.auth.account_router import create_account_router
+from api.admin.workspace_router import create_workspace_router
+from services.postgres.admin.workspace_service import WorkspaceService
 from services.auth.account_service import AuthAccountService
 from services.auth.session_service import AuthSessionService
 from core.config import CORS_ORIGINS, LOG_LEVEL
@@ -254,6 +256,7 @@ def create_app() -> FastAPI:
                                           secure=cookie_secure, origins=auth_origins))
     app.include_router(create_account_router(AuthAccountService(SessionLocal),
                                              secure=cookie_secure, origins=auth_origins))
+    app.include_router(create_workspace_router(WorkspaceService(SessionLocal)))
 
     @app.get("/health/live")
     async def live():

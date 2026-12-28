@@ -7,11 +7,13 @@ import {navigationFor, selectWorkspace, workspaceKey, roleFor, roleLabel} from '
 import {WorkspaceContext, useWorkspace} from '../features/workspace/WorkspaceContext';
 import AdminIcon from './AdminIcon';
 import DashboardPage from '../features/dashboard/DashboardPage';
+import CalendarPage from '../features/calendar/CalendarPage';
 import styles from './AdminLayout.module.css';
 
 function Section({item}) {
   const {user, role, workspace} = useWorkspace();
   if (item.id === 'dashboard' && workspace && (role === 'owner' || role === 'employee')) return <DashboardPage key={workspaceKey(workspace)}/>;
+  if (workspace && (role === 'owner' || role === 'employee') && item.id === 'calendar') return <CalendarPage key={workspaceKey(workspace)}/>;
   if (item.id === 'profile') return <section className={styles.panel}>
     <h2 className={styles.panelTitle}>Podaci računa</h2>
     <dl className={styles.details}><dt>Ime</dt><dd>{user.full_name || '—'}</dd><dt>E-mail</dt><dd>{user.email || '—'}</dd><dt>Uloga</dt><dd>{roleLabel(role)}</dd></dl>
@@ -82,7 +84,7 @@ export default function AdminLayout({user, onLogout}) {
         {logoutError && <p className={styles.error} role="alert">{logoutError}</p>}
         {!directory ? <section className={styles.panel} role={error ? 'alert' : 'status'}><h1 className={styles.panelTitle}>{error ? 'Pristup nije dostupan' : 'Učitavanje radnog prostora…'}</h1>{error && <><p className={styles.muted}>{error}</p><button className={styles.primary} type="button" onClick={refresh}>Pokušaj ponovno</button></>}</section> : <WorkspaceContext.Provider value={{user,workspace,role,refresh,onLogout}}>
           {role === 'unassigned' && <p className={styles.notice} role="status">Vaš račun nema aktivan pristup salonu. Obratite se administratoru.</p>}
-          <Routes><Route index element={<Navigate to={home} replace/>}/>{menu.map(item=><Route key={item.id} path={item.id} element={<><div className={styles.pageHeader}><h1 className={styles.pageTitle}>{item.label}</h1><p className={styles.muted}>{item.description}</p></div><Section item={item}/></>}/>)}<Route path="*" element={<Navigate to={home} replace/>}/></Routes>
+          <Routes><Route index element={<Navigate to={home} replace/>}/>{menu.map(item=><Route key={item.id} path={item.id} element={<><div className={styles.pageHeader}><h1 className={styles.pageTitle}>{item.label}</h1><p className={styles.muted}>{item.description}</p></div><Section item={item}/></>}/>)}{workspace && (role === 'owner' || role === 'employee') && <Route path="appointments" element={<Navigate to="/calendar?view=list" replace/>}/>}<Route path="*" element={<Navigate to={home} replace/>}/></Routes>
         </WorkspaceContext.Provider>}
       </main>
     </div>

@@ -14,6 +14,8 @@ from api.webhook_v2 import create_webhook_v2_router
 from api.auth.router import auth_settings, create_auth_router
 from api.auth.account_router import create_account_router
 from api.admin.workspace_router import create_workspace_router
+from api.admin.dashboard_router import create_dashboard_router
+from services.postgres.admin.dashboard_service import DashboardService
 from services.postgres.admin.workspace_service import WorkspaceService
 from services.auth.account_service import AuthAccountService
 from services.auth.session_service import AuthSessionService
@@ -257,6 +259,7 @@ def create_app() -> FastAPI:
     app.include_router(create_account_router(AuthAccountService(SessionLocal),
                                              secure=cookie_secure, origins=auth_origins))
     app.include_router(create_workspace_router(WorkspaceService(SessionLocal)))
+    app.include_router(create_dashboard_router(DashboardService(SessionLocal)))
 
     @app.get("/health/live")
     async def live():

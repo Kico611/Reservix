@@ -1,0 +1,7 @@
+import {afterEach,expect,it,vi} from 'vitest';
+import {loadDashboard} from './dashboardApi';
+const data={date:'2026-12-28',timezone:'Europe/Sarajevo',generated_at:'2026-12-28T09:00:00Z',counts:{confirmed:0,completed:0,cancelled:0,no_show:0},capacity_minutes:0,occupied_minutes:0,remaining_free_minutes:0,occupancy_percent:null,active_employees:0,booking_values:[],unpriced_count:0,upcoming:[]};
+afterEach(()=>vi.unstubAllGlobals());
+it('uses cookie and scoped query, without client role claims',async()=>{const fetch=vi.fn().mockResolvedValue({ok:true,json:async()=>data});vi.stubGlobal('fetch',fetch);await expect(loadDashboard({tenant_id:'t',salon_id:'s',role:'owner'})).resolves.toEqual(data);expect(fetch.mock.calls[0][0]).toBe('/api/admin/dashboard?tenant_id=t&salon_id=s');expect(fetch.mock.calls[0][1].credentials).toBe('include');expect(fetch.mock.calls[0][1].cache).toBe('no-store');});
+it('passes employee id and rejects financial data for employee',async()=>{const fetch=vi.fn().mockResolvedValue({ok:true,json:async()=>data});vi.stubGlobal('fetch',fetch);await expect(loadDashboard({tenant_id:'t',salon_id:'s',role:'employee',employee_id:'e'})).rejects.toMatchObject({status:0});expect(fetch.mock.calls[0][0]).toContain('employee_id=e');});
+it('handles unauthorized response',async()=>{vi.stubGlobal('fetch',vi.fn().mockResolvedValue({ok:false,status:401}));await expect(loadDashboard({tenant_id:'t',salon_id:'s',role:'owner'})).rejects.toMatchObject({status:401});});

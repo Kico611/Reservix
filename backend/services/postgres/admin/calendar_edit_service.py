@@ -90,7 +90,7 @@ class CalendarEditMixin:
         service.availability_service.appointment_repository = ExcludingAppointmentRepository(session, appointment.id)
         return service.availability_service.get_available_slots(
             tenant_id=appointment.tenant_id, salon_id=appointment.salon_id, employee_id=employee_id,
-            service_id=service_id, start_date=day, now=self.clock(), packed=exact is None, exact_start=exact)
+            service_id=service_id, start_date=day, now=self.clock(), packed=exact is None, exact_start=exact, lock_publication=exact is not None)
 
     def move_slots(self, token, tenant_id, salon_id, appointment_id, employee_id, service_id, day):
         from services.postgres.admin.calendar_service import serialize_slot

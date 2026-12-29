@@ -9,6 +9,7 @@ from models import Appointment, Customer, Employee, Salon, Service, WorkingHours
 from repositories.postgres import AppointmentRepository, CustomerRepository, ServiceRepository
 from services.auth.authorization_service import AuthorizationService, AccessDenied
 from services.postgres.admin.dashboard_metrics import day_bounds, working_intervals
+from services.postgres.booking.publication_policy import published_weeks, allows_day
 from services.postgres.booking.booking_service import BookingService
 from services.postgres.booking.exceptions import SlotUnavailableError, BookingOfferChangedError, AppointmentNotFoundError, CancellationNotAllowedError
 
@@ -61,6 +62,7 @@ class CalendarService(CalendarEditMixin):
             now = self.clock().astimezone(timezone.utc)
             today = now.astimezone(zone).date()
             days = calendar_dates(day, today, view)
+            published=published_weeks(session,tenant_id,salon_id,days[0],days[-1])
             start, end = day_bounds(days[0], zone)[0], day_bounds(days[-1], zone)[1]
             scope = [Appointment.tenant_id == tenant_id, Appointment.salon_id == salon_id]
             workers = select(Employee).where(Employee.salon_id == salon_id)
@@ -105,7 +107,7 @@ class CalendarService(CalendarEditMixin):
                                     'full_start': b.starts_at.isoformat(), 'full_end': b.ends_at.isoformat(),
                                     'reason': b.reason if manager else None}
                                    for b in blocks[e.id] if b.starts_at < hi and b.ends_at > lo]})
-                result_days.append({'date': d.isoformat(), 'shifts': shifts,
+                result_days.append({'date': d.isoformat(), 'published':allows_day(published,d), 'shifts': shifts,
                     'appointments': [a for a in bookings if aware_time(a['starts_at']) < hi and aware_time(a['ends_at']) > lo]})
             return {'today': today.isoformat(), 'selected_date': (day or today).isoformat(), 'timezone': salon.timezone,
                     'generated_at': now.isoformat(), 'days': result_days,

@@ -17,6 +17,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
+from sqlalchemy.dialects.postgresql import JSONB
 from core.database import Base
 
 
@@ -46,6 +47,7 @@ class ScheduleOverride(Base):
             """,
             name="valid_schedule_override"
         ),
+        CheckConstraint("extra_intervals IS NULL OR (NOT is_day_off AND jsonb_typeof(extra_intervals) = 'array')", name="extra_intervals"),
     )
 
     id: Mapped[UUID] = mapped_column(
@@ -80,6 +82,8 @@ class ScheduleOverride(Base):
         nullable=False,
         server_default=false()
     )
+
+    extra_intervals: Mapped[list | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
 
     reason: Mapped[str | None] = mapped_column(
         String(255),

@@ -41,6 +41,7 @@ export default function DashboardPage() {
   const amount = data.booking_values?.length ? data.booking_values.map(v=>`${money.format(Number(v.amount))} ${v.currency}`).join(' + ') : '—';
   return <div className={styles.dashboard}>
     <section className={styles.hero} aria-label="Današnji pregled"><div><p className={styles.eyebrow}>DANAS · {formatLocalDate(data.date)}</p><h2 className={styles.heroTitle}>{role==='owner'?workspace.salon_name:workspace.employee_name}</h2><p className={styles.muted}>Ažurirano u {formatTime(data.generated_at,timezone)} · {timezone}</p></div><button className={styles.action} type="button" onClick={reload}><AdminIcon name="refresh"/> Osvježi pregled</button></section>
+    {role==='owner'&&(data.schedule_published===false||data.next_week_published===false)&&<section className={styles.panel} aria-label="Objava rasporeda"><h2 className={styles.heading}>{data.schedule_published===false?'Ovaj tjedan još nije objavljen':'Sljedeći tjedan još nije objavljen'}</h2><p className={styles.muted}>Klijenti ne mogu rezervirati u neobjavljenim tjednima. Postojeće rezervacije ostaju.</p><Link className={styles.textLink} to="/working-hours">Radno vrijeme</Link></section>}
     <section className={styles.metrics} aria-label="Dnevni pokazatelji">
       <Metric icon="booking" label="Današnje rezervacije" value={number.format(total)} detail={`${counts.confirmed} potvrđenih · ${counts.completed} završenih`}/>
       <Metric icon="clock" label="Dostupno za rezervacije" value={duration(remaining_free_minutes)} detail="Slobodno vrijeme do kraja dana"/>

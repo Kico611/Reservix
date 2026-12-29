@@ -238,7 +238,8 @@ class AvailabilityService:
         employee_id: UUID,
         start_date: date,
         end_date: date,
-        salon_timezone: ZoneInfo
+        salon_timezone: ZoneInfo,
+        published=None,
     ) -> list[Interval]:
 
         weekly_hours = (
@@ -274,8 +275,12 @@ class AvailabilityService:
         intervals = []
         current_date = start_date
 
+        from services.postgres.booking.publication_policy import allows_day
         while current_date <= end_date:
 
+            if not allows_day(published, current_date):
+                current_date += timedelta(days=1)
+                continue
             override = overrides.get(current_date)
 
             if override is not None:
@@ -285,12 +290,8 @@ class AvailabilityService:
                     current_date += timedelta(days=1)
                     continue
 
-                local_intervals = [
-                    (
-                        override.start_time,
-                        override.end_time
-                    )
-                ]
+                from services.postgres.booking.working_hours_policy import local_override_intervals
+                local_intervals = local_override_intervals(override)
 
             else:
 
@@ -352,6 +353,7 @@ class AvailabilityService:
         now: datetime | None = None,
         packed: bool = False,
         exact_start: datetime | None = None,
+        lock_publication: bool = False,
     ) -> list[AvailableSlot]:
 
         if end_date is None:
@@ -403,6 +405,11 @@ class AvailabilityService:
         if start_date > end_date:
             return []
 
+        from services.postgres.booking.publication_policy import published_weeks
+        published = published_weeks(self.salon_repository.session, tenant_id, salon_id, start_date, end_date, lock=lock_publication)
+        if published == set():
+            return []
+
         employee_options = (
             self.service_repository
             .list_employees_for_service(
@@ -432,7 +439,8 @@ class AvailabilityService:
                     employee_id=option.employee_id,
                     start_date=start_date,
                     end_date=end_date,
-                    salon_timezone=salon_timezone
+                    salon_timezone=salon_timezone,
+                    published=published,
                 )
             )
 

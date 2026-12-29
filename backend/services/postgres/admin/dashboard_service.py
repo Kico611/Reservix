@@ -1,12 +1,13 @@
 """Read-only, explicitly scoped dashboard. No provider calls or mutations."""
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 from sqlalchemy import select, and_
 from models import Appointment, Customer, Employee, Salon, Service, WorkingHours, ScheduleOverride, TimeBlock
 from services.auth.authorization_service import AuthorizationService, AccessDenied
 from services.postgres.admin.dashboard_metrics import day_bounds, working_intervals, capacity
+from services.postgres.booking.publication_policy import published_weeks, allows_day
 
 
 class DashboardService:
@@ -28,6 +29,8 @@ class DashboardService:
             zone = ZoneInfo(salon.timezone)
             day = now.astimezone(zone).date()
             start, end = day_bounds(day, zone)
+            next_week=day+timedelta(days=7)
+            published=published_weeks(session,tenant_id,salon_id,day,next_week)
             scope = [Appointment.tenant_id == tenant_id, Appointment.salon_id == salon_id]
             employee_scope = [Employee.salon_id == salon_id, Employee.is_active.is_(True)]
             if employee_id is not None:
@@ -76,7 +79,8 @@ class DashboardService:
                          "source": a.source} for a, en, sn, cn in session.execute(query)]
             return {"date": day.isoformat(), "timezone": salon.timezone, "generated_at": now.isoformat(),
                     "counts": counts, "active_employees": len(active), "capacity_minutes": int(total // 60),
-                    "occupied_minutes": int(busy // 60), "remaining_free_minutes": int(remaining // 60),
+                    "occupied_minutes": int(busy // 60), "remaining_free_minutes": int(remaining // 60) if allows_day(published,day) else 0,
+                    "schedule_published": allows_day(published,day), "next_week_published": allows_day(published,next_week),
                     "occupancy_percent": round(100 * busy / total, 1) if total else None,
                     "booking_values": [{"currency": c, "amount": str(v)} for c,v in sorted(amounts.items())] if employee_id is None else None,
                     "unpriced_count": unpriced if employee_id is None else None, "upcoming": upcoming}

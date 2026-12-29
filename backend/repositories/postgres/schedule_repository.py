@@ -309,6 +309,7 @@ class ScheduleRepository:
         override.end_time = end_time
         override.is_day_off = is_day_off
         override.reason = reason
+        override.extra_intervals = None
 
         self.session.flush()
 

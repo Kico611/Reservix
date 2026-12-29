@@ -9,6 +9,8 @@ import AdminIcon from './AdminIcon';
 import DashboardPage from '../features/dashboard/DashboardPage';
 import CalendarPage from '../features/calendar/CalendarPage';
 import EmployeesPage from '../features/employees/EmployeesPage';
+import WorkingHoursPage from '../features/workingHours/WorkingHoursPage';
+import ServicesPage from '../features/services/ServicesPage';
 import styles from './AdminLayout.module.css';
 
 function Section({item}) {
@@ -16,6 +18,8 @@ function Section({item}) {
   if (item.id === 'dashboard' && workspace && (role === 'owner' || role === 'employee')) return <DashboardPage key={workspaceKey(workspace)}/>;
   if (workspace && (role === 'owner' || role === 'employee') && item.id === 'calendar') return <CalendarPage key={workspaceKey(workspace)}/>;
   if (item.id === 'employees' && workspace && role === 'owner') return <EmployeesPage key={workspaceKey(workspace)}/>;
+  if (item.id === 'working-hours' && workspace && (role === 'owner' || role === 'employee')) return <WorkingHoursPage key={workspaceKey(workspace)}/>;
+  if (item.id === 'services' && workspace && role === 'owner') return <ServicesPage key={workspaceKey(workspace)}/>;
   if (item.id === 'profile') return <section className={styles.panel}>
     <h2 className={styles.panelTitle}>Podaci računa</h2>
     <dl className={styles.details}><dt>Ime</dt><dd>{user.full_name || '—'}</dd><dt>E-mail</dt><dd>{user.email || '—'}</dd><dt>Uloga</dt><dd>{roleLabel(role)}</dd></dl>

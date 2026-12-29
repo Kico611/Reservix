@@ -308,6 +308,7 @@ class BookingService:
                 # A stored offer must remain bookable if its exact interval
                 # still fits, even when a cancellation changes the packing.
                 exact_start=starts_at if expected_slot is not None else None,
+                lock_publication=True,
             )
         )
 

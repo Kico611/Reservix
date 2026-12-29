@@ -76,6 +76,8 @@ class Salon(Base):
         nullable=False
     )
 
+    manual_schedule_publication: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+
     is_active: Mapped[bool] = mapped_column(
         Boolean,
         nullable=False,

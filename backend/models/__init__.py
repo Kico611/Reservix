@@ -80,3 +80,6 @@ __all__.append("AuthSession")
 
 from models.auth_account import PasswordSetup, AuthAccountEvent
 __all__.extend(["PasswordSetup", "AuthAccountEvent"])
+
+from models.schedule_publication import SchedulePublication
+__all__.append("SchedulePublication")

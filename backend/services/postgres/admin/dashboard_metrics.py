@@ -11,7 +11,8 @@ def day_bounds(day, zone):
 
 def working_intervals(day, zone, weekly, override):
     if override is not None:
-        local = [] if override.is_day_off else [(override.start_time, override.end_time)]
+        from services.postgres.booking.working_hours_policy import local_override_intervals
+        local = local_override_intervals(override)
     else:
         local = [(row.start_time, row.end_time) for row in weekly]
     result = []

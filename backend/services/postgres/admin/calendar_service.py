@@ -34,7 +34,10 @@ def aware_time(value):
     return result.astimezone(timezone.utc)
 
 
-class CalendarService:
+from services.postgres.admin.calendar_edit_service import CalendarEditMixin
+
+
+class CalendarService(CalendarEditMixin):
     def __init__(self, session_factory, clock=lambda: datetime.now(timezone.utc)):
         self.factory = session_factory
         self.clock = clock
@@ -83,7 +86,9 @@ class CalendarService:
             bookings = []
             for a, en, sn, cn in rows:
                 bookings.append({'id': str(a.id), 'employee_id': str(a.employee_id), 'employee_name': en,
-                    'service_name': sn, 'customer_name': cn, 'starts_at': a.starts_at.isoformat(), 'ends_at': a.ends_at.isoformat(),
+                    'service_name': sn, 'service_id': str(a.service_id), 'customer_name': cn,
+                    'version': a.updated_at.isoformat() if manager else None,
+                    'starts_at': a.starts_at.isoformat(), 'ends_at': a.ends_at.isoformat(),
                     'status': a.status, 'source': a.source, 'notes': a.notes if manager else None,
                     'price': str(a.price) if manager and a.price is not None else None, 'currency': a.currency if manager else None})
             result_days = []
@@ -95,7 +100,10 @@ class CalendarService:
                         continue
                     intervals = working_intervals(d, zone, weekly[e.id, d.weekday()], overrides.get((e.id, d)))
                     shifts.append({'employee_id': str(e.id), 'intervals': [[a.isoformat(), b.isoformat()] for a,b in intervals],
-                        'blocks': [{'starts_at': max(b.starts_at, lo).isoformat(), 'ends_at': min(b.ends_at, hi).isoformat(), 'type': b.block_type}
+                        'blocks': [{'id': str(b.id), 'starts_at': max(b.starts_at, lo).isoformat(),
+                                    'ends_at': min(b.ends_at, hi).isoformat(), 'type': b.block_type,
+                                    'full_start': b.starts_at.isoformat(), 'full_end': b.ends_at.isoformat(),
+                                    'reason': b.reason if manager else None}
                                    for b in blocks[e.id] if b.starts_at < hi and b.ends_at > lo]})
                 result_days.append({'date': d.isoformat(), 'shifts': shifts,
                     'appointments': [a for a in bookings if aware_time(a['starts_at']) < hi and aware_time(a['ends_at']) > lo]})
@@ -164,23 +172,26 @@ class CalendarService:
                 service_id=service_id, customer_id=customer.id, starts_at=starts, source='admin', notes=notes, expected_slot=slot)
             return {'id': str(result.id), 'status': result.status}
 
-    def status(self, token, tenant_id, salon_id, appointment_id, status):
+    def status(self, token, tenant_id, salon_id, appointment_id, status, version=None):
         with self.factory.begin() as session:
             self._scope(session, token, tenant_id, salon_id, write=True)
-            if status == 'cancelled':
-                result = BookingService(session, self.clock).cancel(tenant_id=tenant_id, salon_id=salon_id, appointment_id=appointment_id)
-                return {'id': str(result.id), 'status': result.status}
-            if status not in ('completed', 'no_show'):
+            if status not in ('cancelled', 'completed', 'no_show'):
                 raise ValueError('Invalid status')
             repo = AppointmentRepository(session)
             a = repo.get_by_id(tenant_id, salon_id, appointment_id)
             if a is None:
                 raise AppointmentNotFoundError('Not found')
-            if repo.lock_employee(tenant_id, salon_id, a.employee_id) is None:
+            original_employee = a.employee_id
+            if repo.lock_employee(tenant_id, salon_id, original_employee) is None:
                 raise AppointmentNotFoundError('Not found')
             a = repo.get_by_id(tenant_id, salon_id, appointment_id, lock=True)
             if a is None:
                 raise AppointmentNotFoundError('Not found')
+            if a.employee_id != original_employee or (version is not None and a.updated_at != aware_time(version)):
+                raise BookingOfferChangedError('Appointment changed')
+            if status == 'cancelled':
+                result = BookingService(session, self.clock).cancel(tenant_id=tenant_id, salon_id=salon_id, appointment_id=appointment_id)
+                return {'id': str(result.id), 'status': result.status}
             if a.status != 'confirmed' or a.ends_at > self.clock():
                 raise CancellationNotAllowedError('Status cannot change')
             a.status = status

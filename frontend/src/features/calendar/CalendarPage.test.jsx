@@ -1,5 +1,5 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
+import {cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {WorkspaceContext} from '../workspace/WorkspaceContext';
 import {calendarRequest} from './calendarApi';
@@ -15,6 +15,6 @@ function show(path='/calendar',role='owner'){
 beforeEach(()=>{calendarRequest.mockReset();calendarRequest.mockResolvedValue(response);});
 afterEach(cleanup);
 describe('unified calendar UI',()=>{
-  it('changes to weekly list and opens the same reservation detail',async()=>{show();fireEvent.click(await screen.findByRole('button',{name:'Popis'}));await screen.findByRole('region',{name:'Popis rezervacija'});await waitFor(()=>expect(calendarRequest.mock.calls.at(-1)[2].view).toBe('week'));fireEvent.click(screen.getByRole('button',{name:/Petar/}));expect(screen.getByRole('region',{name:'Detalji rezervacije'})).toBeTruthy();});
+  it('changes to weekly list and opens the same reservation detail',async()=>{show();fireEvent.click(await screen.findByRole('button',{name:'Popis'}));await screen.findByRole('region',{name:'Popis rezervacija'});await waitFor(()=>expect(calendarRequest.mock.calls.at(-1)[2].view).toBe('week'));fireEvent.click(screen.getByRole('button',{name:/Petar/}));expect(screen.getByRole('region',{name:'Detalji rezervacije'})).toBeTruthy();expect(screen.getByRole('dialog',{name:'Detalji i uređivanje rezervacije'})).toBeTruthy();expect(within(screen.getByRole('dialog')).getByText('Klijent',{exact:true})).toBeTruthy();expect(within(screen.getByRole('dialog')).getByText('Trajanje',{exact:true})).toBeTruthy();fireEvent.click(screen.getByRole('button',{name:'Zatvori'}));expect(screen.queryByRole('dialog')).toBeNull();});
   it('filters list by name and preserves employee read-only UI',async()=>{show('/calendar?view=list','employee');await screen.findByRole('region',{name:'Popis rezervacija'});expect(screen.queryByRole('button',{name:/Nova rezervacija/})).toBeNull();fireEvent.change(screen.getByRole('searchbox',{name:'Pretraži rezervacije'}),{target:{value:'No match'}});expect(screen.getByText('Nema rezervacija za odabrane filtre.')).toBeTruthy();});
 });

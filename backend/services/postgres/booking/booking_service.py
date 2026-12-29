@@ -449,6 +449,11 @@ class BookingService:
                     "Appointment not found"
                 )
 
+        # A concurrent admin move may have changed the employee while we
+        # waited for the original employee lock. Never cancel under the wrong lock.
+        if appointment.employee_id != employee.id:
+            raise CancellationNotAllowedError("Appointment changed; retry")
+
         if appointment.status != "confirmed":
 
             raise CancellationNotAllowedError(

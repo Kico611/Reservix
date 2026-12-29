@@ -54,7 +54,37 @@ def create_calendar_router(service, *, origins):
     @router.post('/appointments/{appointment_id}/status')
     async def status(request: Request, tenant_id: UUID, salon_id: UUID, appointment_id: UUID):
         require_origin(request, origins)
-        data = await read_payload(request, ('status',))
-        return await invoke(service.status, request, tenant_id, salon_id, appointment_id, data['status'])
+        data = await read_payload(request, ('status',), ('version',))
+        return await invoke(service.status, request, tenant_id, salon_id, appointment_id, data['status'], data.get('version'))
+
+    @router.get('/appointments/{appointment_id}/slots')
+    async def move_slots(request: Request, tenant_id: UUID, salon_id: UUID, appointment_id: UUID,
+                         employee_id: UUID, service_id: UUID, day: date):
+        return await invoke(service.move_slots, request, tenant_id, salon_id, appointment_id, employee_id, service_id, day)
+
+    @router.post('/appointments/{appointment_id}/move')
+    async def move(request: Request, tenant_id: UUID, salon_id: UUID, appointment_id: UUID):
+        require_origin(request, origins)
+        data = await read_payload(request, ('version', 'employee_id', 'service_id', 'starts_at', 'ends_at', 'price', 'currency'))
+        return await invoke(service.move, request, tenant_id, salon_id, appointment_id,
+                            parse_id(data['employee_id']), parse_id(data['service_id']), data)
+
+    @router.post('/appointments/{appointment_id}/notes')
+    async def notes(request: Request, tenant_id: UUID, salon_id: UUID, appointment_id: UUID):
+        require_origin(request, origins)
+        data = await read_payload(request, ('version', 'notes'))
+        return await invoke(service.edit_notes, request, tenant_id, salon_id, appointment_id, data['version'], data['notes'])
+
+    @router.post('/calendar/blocks')
+    async def block(request: Request, tenant_id: UUID, salon_id: UUID):
+        require_origin(request, origins)
+        data = await read_payload(request, ('employee_id', 'start_date', 'start_time', 'end_date', 'end_time', 'block_type'), ('reason',))
+        return await invoke(service.add_block, request, tenant_id, salon_id, parse_id(data['employee_id']), data)
+
+    @router.post('/calendar/blocks/{block_id}/remove')
+    async def remove_block(request: Request, tenant_id: UUID, salon_id: UUID, block_id: UUID):
+        require_origin(request, origins)
+        data = await read_payload(request, ('employee_id',))
+        return await invoke(service.remove_block, request, tenant_id, salon_id, parse_id(data['employee_id']), block_id)
 
     return router

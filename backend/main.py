@@ -17,11 +17,17 @@ from api.admin.workspace_router import create_workspace_router
 from api.admin.dashboard_router import create_dashboard_router
 from api.admin.calendar_router import create_calendar_router
 from api.admin.employee_router import create_employee_router
+from api.admin.settings_router import create_settings_router
+from api.admin.analytics_router import create_analytics_router
+from api.admin.customer_router import create_customer_router
 from api.admin.working_hours_router import create_working_hours_router
 from api.admin.service_router import create_service_router
 from services.postgres.admin.dashboard_service import DashboardService
 from services.postgres.admin.calendar_service import CalendarService
 from services.postgres.admin.employee_service import EmployeeAdminService
+from services.postgres.admin.settings_service import SettingsService
+from services.postgres.admin.analytics_service import AnalyticsService
+from services.postgres.admin.customer_admin import CustomerAdminService
 from services.postgres.admin.working_hours_admin import WorkingHoursAdminService
 from services.postgres.admin.service_admin import ServiceAdminService
 from services.postgres.admin.workspace_service import WorkspaceService
@@ -270,6 +276,9 @@ def create_app() -> FastAPI:
     app.include_router(create_dashboard_router(DashboardService(SessionLocal)))
     app.include_router(create_calendar_router(CalendarService(SessionLocal), origins=auth_origins))
     app.include_router(create_employee_router(EmployeeAdminService(SessionLocal), origins=auth_origins))
+    app.include_router(create_settings_router(SettingsService(SessionLocal), origins=auth_origins))
+    app.include_router(create_analytics_router(AnalyticsService(SessionLocal)))
+    app.include_router(create_customer_router(CustomerAdminService(SessionLocal), origins=auth_origins))
     app.include_router(create_working_hours_router(WorkingHoursAdminService(SessionLocal), origins=auth_origins))
     app.include_router(create_service_router(ServiceAdminService(SessionLocal), origins=auth_origins))
 

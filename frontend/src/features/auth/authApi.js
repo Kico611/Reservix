@@ -46,5 +46,7 @@ export const authApi = {
   },
   login: (email, password, rememberMe) => request('/login', {method:'POST', body:{email, password, remember_me:rememberMe}}),
   logout: () => request('/logout', {method:'POST'}),
+  changePassword: (currentPassword,newPassword) => request('/change-password',{method:'POST',body:{current_password:currentPassword,new_password:newPassword}}),
+  logoutAll: () => request('/logout-all',{method:'POST'}),
   completeSetup: (setupToken, newPassword) => request('/complete-setup', {method:'POST', body:{setup_token:setupToken, new_password:newPassword}}),
 };

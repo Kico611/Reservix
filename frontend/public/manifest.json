@@ -1,15 +1,32 @@
 {
-  "short_name": "Reservix",
-  "name": "Reservix",
-  "start_url": "/",
-  "display": "standalone",
-  "theme_color": "#0a100d",
   "background_color": "#0a100d",
+  "description": "Upravljanje rezervacijama i rasporedom salona.",
+  "display": "standalone",
   "icons": [
     {
-      "src": "/calendar.png",
-      "sizes": "any",
+      "purpose": "any",
+      "sizes": "192x192",
+      "src": "/pwa/icon-192.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "sizes": "512x512",
+      "src": "/pwa/icon-512.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "maskable",
+      "sizes": "512x512",
+      "src": "/pwa/icon-maskable-512.png",
       "type": "image/png"
     }
-  ]
+  ],
+  "id": "/",
+  "lang": "hr",
+  "name": "Reservix",
+  "scope": "/",
+  "short_name": "Reservix",
+  "start_url": "/",
+  "theme_color": "#0a100d"
 }

@@ -5,6 +5,7 @@ import {LoginPage, SetupPage} from './features/auth/AuthPage';
 import {SessionStatus} from './features/auth/SessionScreen';
 import AdminLayout from './layouts/AdminLayout';
 import './styles/base.css';
+import PwaControls from './pwa/PwaControls';
 
 function AppContent() {
   const navigate = useNavigate();
@@ -34,4 +35,4 @@ function AppContent() {
   </Routes>;
 }
 
-export default function App() { return <BrowserRouter><AppContent/></BrowserRouter>; }
+export default function App() { return <BrowserRouter><PwaControls/><AppContent/></BrowserRouter>; }

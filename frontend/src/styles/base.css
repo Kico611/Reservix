@@ -8,3 +8,10 @@ body {
   min-height: 100vh;
   min-height: 100dvh;
 }
+
+/* PWA safe areas: standalone only; existing sheets already pad their bottom edge. */
+@media (display-mode: standalone) {
+  body { background: #0a100d; box-sizing: border-box; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
+  #root { min-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
+  dialog[open] { max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 12px); }
+}

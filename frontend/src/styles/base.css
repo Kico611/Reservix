@@ -1,3 +1,10 @@
 /* Shared document canvas only. Feature styles live in CSS Modules. */
-body { margin: 0; }
-#root { min-height: 100vh; }
+/* Shared document canvas only. Feature styles live in CSS Modules. */
+body {
+  margin: 0;
+}
+
+#root {
+  min-height: 100vh;
+  min-height: 100dvh;
+}

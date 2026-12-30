@@ -304,7 +304,8 @@ class ConversationEngine(BookingFlowMixin,AppointmentFlowMixin):
 
         services = self.service_repo.list_by_salon(
             salon.tenant_id,
-            salon.id
+            salon.id,
+            bookable_only=True
         )
 
         entries = [
@@ -351,7 +352,9 @@ class ConversationEngine(BookingFlowMixin,AppointmentFlowMixin):
     def _show_employees(
         self,
         flow: ConversationFlow,
-        page: int = 0
+        page: int = 0,
+        *,
+        returning_from_slots: bool = False
     ) -> ConversationResponse:
 
         service_id = flow.context["service_id"]
@@ -363,6 +366,14 @@ class ConversationEngine(BookingFlowMixin,AppointmentFlowMixin):
         employees = self._employee_options(
             flow
         )
+
+        # A single eligible employee is an automatic choice, not a menu.
+        # On Back, skip the omitted step instead of reopening the slots.
+        if returning_from_slots and len(employees) <= 1:
+            return self._show_services(flow)
+        if len(employees) == 1:
+            flow.context["employee_id"] = str(employees[0].employee_id)
+            return self._start_date_selection(flow)
 
         entries = []
 
@@ -523,12 +534,8 @@ class ConversationEngine(BookingFlowMixin,AppointmentFlowMixin):
 
             return self._show_services(flow)
         
-        if flow.state == ConversationState.SELECT_DATE:
-
-            return self._show_employees(flow)
-
-        if flow.state == ConversationState.SELECT_APPOINTMENT:
-            return self._show_employees(flow)
+        if flow.state in {ConversationState.SELECT_DATE, ConversationState.SELECT_APPOINTMENT}:
+            return self._show_employees(flow, returning_from_slots=True)
 
         if flow.state in {
             ConversationState.ENTER_CUSTOMER_NAME,

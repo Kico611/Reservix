@@ -58,6 +58,8 @@ class EmployeeRepository:
             salon_id
         )
 
+        stmt = stmt.where(Employee.archived_at.is_(None))
+
         if active_only:
             stmt = stmt.join(
                 Tenant,
@@ -125,6 +127,9 @@ class EmployeeRepository:
 
         if employee is None:
             return None
+
+        if employee.archived_at is not None:
+            raise ValueError("Archived employee cannot be reactivated")
 
         employee.is_active = is_active
 

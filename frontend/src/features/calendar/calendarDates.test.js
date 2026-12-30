@@ -6,6 +6,9 @@ describe('calendar date and status rules',()=>{
   const booking={status:'confirmed',starts_at:'2026-12-28T10:00:00Z',ends_at:'2026-12-28T10:30:00Z'};
   it('only managers can change status',()=>expect(allowedActions(booking,'2026-12-28T09:00:00Z',false)).toEqual([]));
   it('future bookings can be cancelled',()=>expect(allowedActions(booking,'2026-12-28T09:00:00Z',true)).toEqual(['cancelled']));
-  it('only ended bookings can be marked complete/no show',()=>{expect(allowedActions(booking,'2026-12-28T10:15:00Z',true)).toEqual([]);expect(allowedActions(booking,'2026-12-28T10:30:00Z',true)).toEqual(['completed','no_show']);});
+  it('only ended bookings can be marked no show',()=>{expect(allowedActions(booking,'2026-12-28T10:15:00Z',true)).toEqual([]);expect(allowedActions(booking,'2026-12-28T10:30:00Z',true)).toEqual(['no_show']);});
+  it('allows correction of an automatically completed booking',()=>expect(allowedActions({...booking,status:'completed'},'2026-12-28T10:30:00Z',true)).toEqual(['no_show']));
+  it('allows correction of a no show after the end',()=>expect(allowedActions({...booking,status:'no_show'},'2026-12-28T10:30:00Z',true)).toEqual(['completed']));
+  it('does not allow changing future completed or no show bookings',()=>{for(const status of ['completed','no_show'])expect(allowedActions({...booking,status},'2026-12-28T09:00:00Z',true)).toEqual([]);});
   it('terminal state cannot be changed',()=>expect(allowedActions({...booking,status:'cancelled'},'2026-12-28T09:00:00Z',true)).toEqual([]));
 });

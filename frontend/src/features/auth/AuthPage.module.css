@@ -73,3 +73,7 @@
   .formPanel { padding: max(32px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); }
 }
 @media (prefers-reduced-motion: reduce) { .input, .primary { transition:none; } }
+:global(html):has(.page),
+:global(body):has(.page) {
+  background: #0a100d;
+}

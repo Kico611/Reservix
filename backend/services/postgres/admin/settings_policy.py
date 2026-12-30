@@ -15,4 +15,7 @@ def clean_settings(data):
     if enabled not in ('yes','no') or not isinstance(lead,str) or not re.fullmatch(r'[0-9]{1,5}',lead) or not 60<=int(lead)<=10080:
         raise ValueError('Invalid reminder settings')
     result.update(enabled=enabled=='yes',lead_minutes=int(lead))
+    if 'currency' in data:
+        if data['currency'] not in ('BAM','EUR'): raise ValueError('Invalid currency')
+        result['currency']=data['currency']
     return result

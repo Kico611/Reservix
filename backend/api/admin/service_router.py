@@ -16,7 +16,7 @@ async def invoke(method, request, *args):
     except AccessDenied:
         fail(403,'Access denied')
     except ServiceConflict:
-        fail(409,'Service changed, duplicate name or inactive employee')
+        fail(409,'Service changed, assigned, has confirmed appointments or currency changed')
     except ValueError:
         fail(400,'Invalid service data')
     return JSONResponse(result,headers=NO_STORE)
@@ -43,9 +43,17 @@ def create_service_router(service, *, origins):
     @router.post('/services')
     async def create_service(request:Request,tenant_id:UUID,salon_id:UUID):
         require_origin(request,origins)
-        return await invoke(service.save,request,tenant_id,salon_id,None,await payload(request))
+        data=await payload(request)
+        if not isinstance(data,dict) or 'currency' not in data: fail(400,'Currency required')
+        return await invoke(service.save,request,tenant_id,salon_id,None,data)
     @router.post('/services/{service_id}/update')
     async def update_service(request:Request,tenant_id:UUID,salon_id:UUID,service_id:UUID):
         require_origin(request,origins)
-        return await invoke(service.save,request,tenant_id,salon_id,service_id,await payload(request))
+        data=await payload(request)
+        if not isinstance(data,dict) or 'currency' not in data: fail(400,'Currency required')
+        return await invoke(service.save,request,tenant_id,salon_id,service_id,data)
+    @router.post('/services/{service_id}/archive')
+    async def archive_service(request:Request,tenant_id:UUID,salon_id:UUID,service_id:UUID):
+        require_origin(request,origins)
+        return await invoke(service.archive,request,tenant_id,salon_id,service_id,await payload(request))
     return router

@@ -1,0 +1,15 @@
+.rsvx-confirm{box-sizing:border-box;width:min(420px,calc(100% - 32px));max-width:none;max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);margin:auto;padding:0;border:1px solid #35483b;border-radius:18px;background:#111a15;color:#edf5ef;box-shadow:0 20px 80px #0009;overflow:auto;overscroll-behavior:contain;color-scheme:dark;font-family:inherit}
+.rsvx-confirm::backdrop{background:#000b}
+body:has(.rsvx-confirm[open]){overflow:hidden}
+.rsvx-confirm-body{display:grid;gap:12px;padding:22px;min-width:0}
+.rsvx-confirm-icon{display:grid;place-items:center;width:42px;height:42px;border-radius:12px;background:#203c2a;color:#4ade80;font-size:25px;font-weight:700;line-height:1}
+.rsvx-confirm h2{font-size:1.15rem;line-height:1.4;margin:0;overflow-wrap:anywhere}
+.rsvx-confirm p{font-size:.93rem;color:#b9c9bf;line-height:1.6;margin:0;overflow-wrap:anywhere;white-space:pre-line}
+.rsvx-confirm-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:6px}
+.rsvx-confirm button{font:inherit;font-size:.9rem;font-weight:600;min-height:46px;padding:10px;border:1px solid #35483b;border-radius:10px;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
+.rsvx-confirm-cancel{background:#1b2920;color:#edf5ef}
+.rsvx-confirm-accept{background:#4ade80;color:#092013;border-color:#4ade80!important}
+.rsvx-confirm[data-danger=true] .rsvx-confirm-icon{background:#382326;color:#ffc5c8}
+.rsvx-confirm[data-danger=true] .rsvx-confirm-accept{background:#b83e48;color:#fff;border-color:#b83e48!important}
+.rsvx-confirm button:focus-visible{outline:2px solid #4ade80;outline-offset:3px}
+@media(max-width:800px){.rsvx-confirm{width:min(calc(100% - 24px),420px);border-radius:18px}.rsvx-confirm-body{padding:19px}.rsvx-confirm button{min-height:48px}}

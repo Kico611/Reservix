@@ -194,7 +194,6 @@ class TestPostgresOutbox(unittest.TestCase):
         from services.postgres.messaging.webhook_processor import WebhookProcessor
         record = self.send("Želim termin")
         record = self.choose(record, "Šišanje")
-        record = self.choose(record, "Marko")
         self.assertEqual(record.payload["options"], [])
         self.assertIn("09:00", record.payload["text"])
         record = self.send("danas u 09:00")

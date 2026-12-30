@@ -46,6 +46,7 @@ from services.postgres.runtime.reminder_scheduler import ReminderScheduler
 from services.postgres.runtime.reconciliation_scheduler import ReconciliationScheduler
 from services.postgres.runtime.health_scheduler import HealthScheduler
 from services.postgres.runtime.maintenance_scheduler import MaintenanceScheduler
+from services.postgres.runtime.appointment_completion_scheduler import AppointmentCompletionScheduler
 from services.postgres.runtime.monitoring_scheduler import MonitoringScheduler
 from services.postgres.runtime.multi_channel_runtime import (
     multi_channel_runtime, parse_channel_ids, parse_concurrency,
@@ -121,12 +122,20 @@ def create_app() -> FastAPI:
         app.state.reconciliation_enabled = False
         app.state.reminders_enabled = False
         app.state.maintenance_task = None
+        app.state.appointment_completion_task = None
+        app.state.appointment_completion_enabled = False
         app.state.maintenance_enabled = False
         app.state.monitoring_task = None
         app.state.monitoring_enabled = False
         stop = asyncio.Event()
         try:
             await run_in_threadpool(_check_database)
+            if _flag("RESERVIX_AUTO_COMPLETE_ENABLED"):
+                completion = AppointmentCompletionScheduler(session_factory=SessionLocal)
+                await run_in_threadpool(completion.validate_startup)
+                app.state.appointment_completion_task = asyncio.create_task(
+                    completion.run_forever(stop), name="reservix-appointment-completion")
+                app.state.appointment_completion_enabled = True
             maintenance_enabled = _flag("RESERVIX_MAINTENANCE_ENABLED")
             if maintenance_enabled:
                 maintenance = MaintenanceScheduler(session_factory=SessionLocal)
@@ -241,6 +250,11 @@ def create_app() -> FastAPI:
                                 logger.error("Reservix background task terminated unexpectedly")
         finally:
             stop.set()
+            if app.state.appointment_completion_task is not None:
+                outcomes = await asyncio.gather(app.state.appointment_completion_task, return_exceptions=True)
+                if any(isinstance(outcome, BaseException) for outcome in outcomes):
+                    logger.error("Appointment completion task terminated unexpectedly")
+            app.state.appointment_completion_enabled = False
             if app.state.maintenance_task is not None:
                 outcomes = await asyncio.gather(app.state.maintenance_task, return_exceptions=True)
                 if any(isinstance(outcome, BaseException) for outcome in outcomes):
@@ -304,6 +318,9 @@ def create_app() -> FastAPI:
         health_task = app.state.health_scheduler_task
         if app.state.health_scheduler_enabled and (health_task is None or health_task.done()):
             raise HTTPException(status_code=503, detail="Health scheduler unavailable")
+        completion_task = app.state.appointment_completion_task
+        if app.state.appointment_completion_enabled and (completion_task is None or completion_task.done()):
+            raise HTTPException(status_code=503, detail="Appointment completion unavailable")
         maintenance_task = app.state.maintenance_task
         if app.state.maintenance_enabled and (maintenance_task is None or maintenance_task.done()):
             raise HTTPException(status_code=503, detail="Database maintenance unavailable")

@@ -7,6 +7,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     UniqueConstraint,
+    CheckConstraint,
     Uuid,
     func,
     true,
@@ -20,6 +21,7 @@ class Employee(Base):
     __tablename__ = "employees"
 
     __table_args__ = (
+        CheckConstraint("archived_at IS NULL OR NOT is_active", name="archived_inactive"),
         UniqueConstraint(
             "salon_id",
             "id",
@@ -55,6 +57,8 @@ class Employee(Base):
         nullable=False,
         server_default=true()
     )
+
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

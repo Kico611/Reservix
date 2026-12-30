@@ -69,3 +69,52 @@ class TestPostgresServices(unittest.TestCase):
         with self.factory.begin() as s:s.get(Employee,self.e1).is_active=False
         with self.assertRaises(ServiceConflict):self.service.save(*self.scope,None,self.data())
         self.assertEqual(len(self.service.list(*self.scope)['services']),1)
+
+    def test_bookable_catalog_and_archive(self):
+        from repositories.postgres import ServiceRepository
+        from services.postgres.admin.service_admin import ServiceConflict
+        from models import Service, Employee
+        sid=UUID(self.service.save(*self.scope,None,self.data(assignments=[]))['id'])
+        with self.factory() as session:
+            repo=ServiceRepository(session)
+            self.assertNotIn(sid,{s.id for s in repo.list_by_salon(self.a,self.s1,bookable_only=True)})
+        self.save(sid,assignments=self.data()['assignments'])
+        with self.factory() as session:
+            self.assertIn(sid,{s.id for s in ServiceRepository(session).list_by_salon(self.a,self.s1,bookable_only=True)})
+        with self.assertRaises(ServiceConflict):
+            self.service.archive(*self.scope,sid,{'version':self.row(sid)['version']})
+        self.save(sid,assignments=[])
+        version=self.row(sid)['version']
+        self.service.archive(*self.scope,sid,{'version':version})
+        self.assertNotIn(str(sid),{s['id'] for s in self.service.list(*self.scope)['services']})
+        with self.factory() as session:
+            self.assertFalse(session.get(Service,sid).is_active)
+            self.assertIsNotNone(session.get(Service,sid).archived_at)
+        with self.assertRaises(ServiceConflict):
+            self.service.archive(*self.scope,sid,{'version':version})
+
+    def test_bookable_excludes_inactive_workers(self):
+        from repositories.postgres import ServiceRepository
+        from models import Employee
+        sid=UUID(self.service.save(*self.scope,None,self.data())['id'])
+        with self.factory.begin() as session:
+            session.get(Employee,self.e1).is_active=False
+            session.get(Employee,self.e2).is_active=False
+        with self.factory() as session:
+            self.assertNotIn(sid,{s.id for s in ServiceRepository(session).list_by_salon(self.a,self.s1,bookable_only=True)})
+
+    def test_archive_preserves_history(self):
+        from models import Appointment, Service
+        from sqlalchemy import select
+        from services.postgres.admin.service_admin import ServiceConflict
+        sid=UUID(self.service.list(*self.scope)['services'][0]['id'])
+        self.save(sid,assignments=[])
+        # Set the historical fixture bookings terminal, independent of wall clock.
+        with self.factory.begin() as session:
+            rows=list(session.scalars(select(Appointment).where(Appointment.service_id==sid)))
+            ids={a.id for a in rows}
+            for a in rows:a.status='completed'
+        self.service.archive(*self.scope,sid,{'version':self.row(sid)['version']})
+        with self.factory() as session:
+            self.assertEqual(ids,{a.id for a in session.scalars(select(Appointment).where(Appointment.service_id==sid))})
+            self.assertIsNotNone(session.get(Service,sid).archived_at)

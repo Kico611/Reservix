@@ -1,9 +1,10 @@
 """Salon-scoped catalog administration. Preserve historical booking snapshots."""
 import re
 from decimal import Decimal
+from datetime import datetime, timezone
 from uuid import UUID
 from sqlalchemy import select, func
-from models import Employee, EmployeeService, Salon, Service
+from models import Appointment, Employee, EmployeeService, Salon, Service
 from repositories.postgres import ServiceRepository
 from services.auth.authorization_service import AuthorizationService, AccessDenied
 from services.auth.account_service import _lock_actor
@@ -32,8 +33,10 @@ def price(value):
 
 def service_fields(data, *, update=False):
     expected = {'name', 'description', 'duration_minutes', 'price', 'active', 'assignments'} | ({'version'} if update else set())
-    if not isinstance(data, dict) or set(data) != expected:
+    if not isinstance(data, dict) or set(data) not in (expected, expected | {"currency"}):
         raise ValueError('Invalid service fields')
+    if "currency" in data and data["currency"] not in ("BAM", "EUR"):
+        raise ValueError("Invalid currency")
     name, description = data['name'], data['description']
     if not db_safe_text(name) or not 1 <= len(name.strip()) <= 150:
         raise ValueError('Invalid name')
@@ -69,11 +72,11 @@ class ServiceAdminService:
         with self.factory() as session:
             AuthorizationService(session, token).require_salon_management(tenant_id, salon_id)
             salon = session.scalar(select(Salon).where(Salon.id==salon_id, Salon.tenant_id==tenant_id))
-            workers = list(session.scalars(select(Employee).where(Employee.salon_id==salon_id).order_by(Employee.name,Employee.id)))
+            workers = list(session.scalars(select(Employee).where(Employee.salon_id==salon_id, Employee.archived_at.is_(None)).order_by(Employee.name,Employee.id)))
             # One statement for service + assignment state, including version.
             rows = session.execute(select(Service, EmployeeService).outerjoin(EmployeeService,
                 (EmployeeService.service_id==Service.id) & (EmployeeService.salon_id==Service.salon_id) & EmployeeService.is_active.is_(True))
-                .where(Service.salon_id==salon_id).order_by(Service.name,Service.id,EmployeeService.employee_id))
+                .where(Service.salon_id==salon_id, Service.archived_at.is_(None)).order_by(Service.name,Service.id,EmployeeService.employee_id))
             result = {}
             for service, assignment in rows:
                 item = result.setdefault(service.id, {'id':str(service.id),'name':service.name,'description':service.description,
@@ -94,7 +97,9 @@ class ServiceAdminService:
                 Salon.is_active.is_(True)).with_for_update(key_share=True).execution_options(populate_existing=True))
             if salon is None:
                 raise AccessDenied('Access denied')
-            workers = list(session.scalars(select(Employee).where(Employee.salon_id==salon_id)
+            if 'currency' in data and data['currency'] != salon.currency:
+                raise ServiceConflict('Salon currency changed')
+            workers = list(session.scalars(select(Employee).where(Employee.salon_id==salon_id, Employee.archived_at.is_(None))
                 .order_by(Employee.id).with_for_update(of=Employee).execution_options(populate_existing=True)))
             by_id = {w.id:w for w in workers}
             if not set(options) <= set(by_id):
@@ -126,3 +131,34 @@ class ServiceAdminService:
                     assignment.is_active=False
             session.flush()
             return {'id':str(row.id)}
+
+    def archive(self, token, tenant_id, salon_id, service_id, data):
+        if not isinstance(data, dict) or set(data) != {'version'} or not isinstance(data['version'], str) or len(data['version']) > 64:
+            raise ValueError('Invalid version')
+        with self.factory.begin() as session:
+            _lock_actor(session, token).require_salon_management(tenant_id, salon_id)
+            salon = session.scalar(select(Salon).where(Salon.id == salon_id, Salon.tenant_id == tenant_id,
+                Salon.is_active.is_(True)).with_for_update(of=Salon, key_share=True).execution_options(populate_existing=True))
+            if salon is None:
+                raise AccessDenied('Access denied')
+            # Synchronize with bookings, moves, employee archive and catalog updates.
+            list(session.scalars(select(Employee).where(Employee.salon_id == salon_id)
+                .order_by(Employee.id).with_for_update(of=Employee)))
+            row = session.scalar(select(Service).where(Service.id == service_id, Service.salon_id == salon_id)
+                .with_for_update(of=Service).execution_options(populate_existing=True))
+            if row is None or row.archived_at is not None or row.updated_at.isoformat() != data['version']:
+                raise ServiceConflict('Service changed')
+            if session.scalar(select(EmployeeService.employee_id).where(
+                    EmployeeService.salon_id == salon_id, EmployeeService.service_id == service_id,
+                    EmployeeService.is_active.is_(True)).limit(1)) is not None:
+                raise ServiceConflict('Service still assigned')
+            now = session.scalar(select(func.clock_timestamp()))
+            if session.scalar(select(Appointment.id).where(Appointment.tenant_id == tenant_id,
+                    Appointment.salon_id == salon_id, Appointment.service_id == service_id,
+                    Appointment.status == 'confirmed', Appointment.ends_at > now).limit(1)) is not None:
+                raise ServiceConflict('Service has confirmed appointments')
+            row.is_active = False
+            row.archived_at = now
+            row.updated_at = now
+            session.flush()
+            return {'id': str(row.id)}

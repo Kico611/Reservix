@@ -20,7 +20,7 @@ class SalonRepository:
         stmt = select(Salon).where(
             Salon.id == salon_id,
             Salon.tenant_id == tenant_id
-        )
+        ).execution_options(populate_existing=True)
 
         return self.session.scalars(
             stmt

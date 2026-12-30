@@ -71,7 +71,8 @@ class ServiceRepository:
         self,
         tenant_id: UUID,
         salon_id: UUID,
-        active_only: bool = True
+        active_only: bool = True,
+        *, bookable_only: bool = False
     ) -> list[Service]:
 
         stmt = self._scoped_query(
@@ -79,7 +80,9 @@ class ServiceRepository:
             salon_id
         )
 
-        if active_only:
+        stmt = stmt.where(Service.archived_at.is_(None))
+
+        if active_only or bookable_only:
             stmt = stmt.join(
                 Tenant,
                 Tenant.id == Salon.tenant_id
@@ -88,6 +91,19 @@ class ServiceRepository:
                 Salon.is_active.is_(True),
                 Tenant.status == "active"
             )
+
+        if bookable_only:
+            eligible = select(EmployeeService.employee_id).join(
+                Employee, (Employee.id == EmployeeService.employee_id) &
+                (Employee.salon_id == EmployeeService.salon_id)
+            ).where(
+                EmployeeService.service_id == Service.id,
+                EmployeeService.salon_id == Service.salon_id,
+                EmployeeService.is_active.is_(True),
+                Employee.is_active.is_(True),
+                Employee.archived_at.is_(None)
+            ).correlate(Service).exists()
+            stmt = stmt.where(eligible)
 
         stmt = stmt.order_by(
             Service.name,
@@ -151,6 +167,9 @@ class ServiceRepository:
         if service is None:
             return None
 
+        if service.archived_at is not None:
+            raise ValueError("Archived service cannot be reactivated")
+
         service.is_active = is_active
 
         self.session.flush()
@@ -187,7 +206,7 @@ class ServiceRepository:
         if employee is None:
             raise ValueError("Employee not found")
 
-        if service is None:
+        if service is None or service.archived_at is not None:
             raise ValueError("Service not found")
 
         assignment = self.session.get(

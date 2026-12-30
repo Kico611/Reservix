@@ -2,9 +2,9 @@
 from collections import defaultdict
 from datetime import datetime, timezone
 import re
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
-from models import Appointment, Employee, Membership, User
+from models import Appointment, Employee, EmployeeService, Membership, Service, User
 from repositories.postgres import EmployeeRepository, AppointmentRepository, UserRepository
 from services.auth.authorization_service import AuthorizationService, AccessDenied
 from services.auth.account_service import _lock_actor, _issue_setup, _audit
@@ -90,7 +90,7 @@ class EmployeeAdminService:
         with self.factory.begin() as session:
             _lock_actor(session,token).require_salon_management(tenant_id,salon_id)
             row = AppointmentRepository(session).lock_employee(tenant_id,salon_id,employee_id)
-            if row is None or row.updated_at.isoformat()!=data['version']:
+            if row is None or row.archived_at is not None or row.updated_at.isoformat()!=data['version']:
                 raise EmployeeConflict('Employee changed')
             if row.is_active and not active:
                 if session.scalar(select(Appointment.id).where(Appointment.tenant_id==tenant_id,
@@ -100,3 +100,44 @@ class EmployeeAdminService:
             row.name, row.phone_number, row.is_active = name, phone, active
             session.flush()
             return {'id':str(row.id)}
+
+    def archive(self, token, tenant_id, salon_id, employee_id, version):
+        """Hide permanently from operational lists, without deleting history."""
+        with self.factory.begin() as session:
+            actor = _lock_actor(session, token).require_salon_management(tenant_id, salon_id)
+            row = AppointmentRepository(session).lock_employee(tenant_id, salon_id, employee_id)
+            if row is None or row.archived_at is not None or row.updated_at.isoformat() != version:
+                raise EmployeeConflict('Employee changed')
+            members = list(session.scalars(select(Membership).where(
+                Membership.tenant_id == tenant_id, Membership.salon_id == salon_id,
+                Membership.employee_id == employee_id, Membership.role == 'employee')
+                .order_by(Membership.id).with_for_update(of=Membership)))
+            if any(m.user_id == actor.user_id for m in members):
+                raise EmployeeConflict('Cannot archive own linked employee')
+            now = self.clock()
+            if session.scalar(select(Appointment.id).where(
+                    Appointment.tenant_id == tenant_id, Appointment.salon_id == salon_id,
+                    Appointment.employee_id == employee_id, Appointment.status == 'confirmed',
+                    Appointment.ends_at > now).limit(1)) is not None:
+                raise EmployeeConflict('Employee has confirmed appointments')
+            # Retain account and other salon memberships; revoke this salon membership.
+            for member in members:
+                member.is_active = False
+                member.updated_at = func.clock_timestamp()
+            assignments = list(session.scalars(select(EmployeeService).where(
+                EmployeeService.salon_id == salon_id, EmployeeService.employee_id == employee_id,
+                EmployeeService.is_active.is_(True))))
+            service_ids = {a.service_id for a in assignments}
+            # Existing catalog versions must become stale when assignments change.
+            if service_ids:
+                for service in session.scalars(select(Service).where(
+                        Service.salon_id == salon_id, Service.id.in_(service_ids))
+                        .order_by(Service.id).with_for_update(of=Service)):
+                    service.updated_at = func.clock_timestamp()
+            for assignment in assignments:
+                assignment.is_active = False
+            row.is_active = False
+            row.archived_at = now
+            row.updated_at = func.clock_timestamp()
+            session.flush()
+            return {'id': str(row.id)}

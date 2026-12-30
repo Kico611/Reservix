@@ -40,4 +40,10 @@ def create_employee_router(service, *, origins):
         data=await read_payload(request,('name','active','version'),('phone_number',))
         return await invoke(service.update,request,tenant_id,salon_id,employee_id,data)
 
+    @router.post('/employees/{employee_id}/archive')
+    async def archive_employee(request:Request,tenant_id:UUID,salon_id:UUID,employee_id:UUID):
+        require_origin(request,origins)
+        data=await read_payload(request,('version',))
+        return await invoke(service.archive,request,tenant_id,salon_id,employee_id,data['version'])
+
     return router

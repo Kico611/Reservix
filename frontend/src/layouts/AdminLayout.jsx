@@ -72,7 +72,7 @@ export default function AdminLayout({user, onLogout}) {
   return <div className={styles.shell}>
     <aside className={styles.sidebar}>
       <div className={styles.brand}><img src={brand} alt="Reservix"/><span className={styles.brandCaption}>UPRAVLJAČKA PLOČA</span></div>
-      {directory && <div className={styles.scope}>
+      {directory && (role === 'superadmin' || !workspace || directory.workspaces.length > 1) && <div className={styles.scope}>
         <span className={styles.scopeLabel}>{role === 'superadmin' ? 'PLATFORMA' : 'RADNI PROSTOR'}</span>
         {workspace ? <select className={styles.scopeSelect} aria-label="Odaberi salon" value={workspaceKey(workspace)} onChange={event=>{setSelected(event.target.value);navigate('/dashboard',{replace:true});}}>
           {directory.workspaces.map(w=><option key={workspaceKey(w)} value={workspaceKey(w)}>{w.tenant_name} · {w.salon_name}{w.employee_name ? ` · ${w.employee_name}` : ''}</option>)}
@@ -87,7 +87,7 @@ export default function AdminLayout({user, onLogout}) {
     <div className={styles.body}>
       <header className={styles.header}>
         <div className={styles.headerInfo}><span className={styles.eyebrow}>RESERVIX / {directory ? roleLabel(role) : 'PRISTUP'}</span><strong className={styles.headerName}>{workspace?.salon_name || (role === 'superadmin' ? 'Platforma' : 'Moj račun')}</strong></div>
-        <div className={styles.headerActions}><button className={styles.iconButton} type="button" aria-label="Osvježi pristup" onClick={refresh} disabled={!directory}><AdminIcon name="refresh"/></button><div className={styles.identity}><span className={styles.avatar} aria-hidden="true">{(user.full_name || user.email || '?').slice(0,1).toUpperCase()}</span><span className={styles.identityText}>{user.full_name || user.email}</span></div><button className={styles.logout} type="button" disabled={busy} onClick={logout}><AdminIcon name="logout"/><span>{busy ? 'Odjava…' : 'Odjavi se'}</span></button></div>
+        <div className={styles.headerActions}><div className={styles.identity}><span className={styles.avatar} aria-hidden="true">{(user.full_name || user.email || '?').slice(0,1).toUpperCase()}</span><span className={styles.identityText}>{user.full_name || user.email}</span></div><button className={styles.logout} type="button" disabled={busy} onClick={logout}><AdminIcon name="logout"/><span>{busy ? 'Odjava…' : 'Odjavi se'}</span></button></div>
       </header>
       <main className={styles.main}>
         {logoutError && <p className={styles.error} role="alert">{logoutError}</p>}

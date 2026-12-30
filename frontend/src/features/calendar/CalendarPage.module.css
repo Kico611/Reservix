@@ -38,3 +38,100 @@
 .error { background:#382326; color:#ffc5c8; }
 .note { white-space:pre-wrap; overflow-wrap:anywhere; }
 @media(max-width:640px) { .fields { grid-template-columns:1fr; } .week { grid-template-columns:repeat(7,minmax(220px,1fr)); } .panel { padding:12px; } .toolbar { align-items:stretch; } }
+
+/* Reservix mobile calendar toolbar */
+@media (max-width:800px) {
+  .calendarControls { padding:12px; }
+  .calendarControls .sectionHeader { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; margin-bottom:14px; }
+  .calendarControls .sectionHeader > div { min-width:0; }
+  .calendarControls .heading { font-size:17px; line-height:1.35; }
+  .calendarControls .muted { font-size:12px; margin:4px 0 0; }
+  .calendarControls .creationActions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; align-items:stretch; }
+  .calendarControls .creationActions button { min-width:0; min-height:44px; padding:9px 6px; line-height:1.3; }
+  .calendarControls .toolbar { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px 8px; align-items:end; }
+  .calendarControls .viewTabs { grid-column:1/-1; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; padding:4px; border:1px solid var(--cal-line); border-radius:11px; background:#0c130f; align-items:stretch; }
+  .calendarControls .viewTabs button { min-width:0; min-height:44px; padding:8px 4px; border-color:transparent; background:transparent; }
+  .calendarControls .viewTabs button[aria-pressed=true] { background:#203c2a; color:var(--cal-green); border-color:#32543d; font-weight:700; }
+  .calendarControls .dateNavigation { grid-column:1/-1; display:grid; grid-template-columns:44px minmax(0,1fr) 44px; gap:8px; align-items:stretch; }
+  .calendarControls .dateNavigation button { min-height:44px; padding:8px 4px; }
+  .calendarControls .dateNavigation button:first-child,.calendarControls .dateNavigation button:last-child { font-size:22px; line-height:1; }
+  .calendarControls .dateField { grid-column:1/-1; }
+  .calendarControls .refreshControl { grid-column:1/-1; justify-self:end; min-height:44px; }
+  .calendarControls .statusFilter { grid-column:1/-1; }
+  .calendarControls .employeeFilter + .statusFilter { grid-column:auto; }
+  .calendarControls .searchField { grid-column:1/-1; }
+  .calendarControls .field { min-width:0; gap:5px; }
+  .calendarControls .field input,.calendarControls .field select { width:100%; min-width:0; min-height:44px; font-size:16px; padding:7px; }
+}
+/* Vizualno razlikovanje statusa rezervacija */
+
+.appointment.confirmed {
+    --status-color: #4ade80;
+    background: #142c1d;
+}
+
+.appointment.completed {
+    --status-color: #93b4ff;
+    background: #19263e;
+}
+
+.appointment.no_show {
+    --status-color: #fbbf24;
+    background: #342819;
+}
+
+.appointment.cancelled {
+    --status-color: #f08b94;
+    background: #302024;
+}
+
+.appointment {
+    border-left: 4px solid var(--status-color, #4ade80);
+}
+
+.appointment .time,
+.appointment .meta {
+    color: var(--status-color, #4ade80);
+    font-weight: 600;
+}
+
+/* Owner contact inside reservation details. */
+.contact{display:grid;gap:8px;margin:12px 0;padding:12px;border:1px solid #31503a;border-radius:10px;background:#12231a;min-width:0}
+.contact .muted{margin:0}.contactNumber{font-size:16px;color:#edf5ef;overflow-wrap:anywhere;user-select:text}
+.contactLink{display:flex;align-items:center;justify-content:center;gap:8px;box-sizing:border-box;min-height:44px;padding:10px 12px;border-radius:9px;background:#4ade80;color:#092013;text-decoration:none;font-size:14px;font-weight:650;text-align:center}
+.contactLink:hover{background:#86efac}.contactLink:focus-visible{outline:2px solid #4ade80;outline-offset:3px}
+
+.periodLabel {
+  color: #a0afa5;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+
+.periodHeading {
+  font-size: clamp(21px, 3vw, 28px);
+  color: #4ade80;
+  font-weight: 750;
+  letter-spacing: -0.03em;
+  margin: 0 0 6px;
+}
+
+.currentPeriod {
+  display: inline-block;
+  font-size: 12px;
+  color: #4ade80;
+  background: #193322;
+  padding: 4px 9px;
+  border-radius: 6px;
+}
+
+.day.today {
+  border-color: #4ade80;
+  background: #14241a;
+}
+
+.today .dayTitle {
+  color: #4ade80;
+}

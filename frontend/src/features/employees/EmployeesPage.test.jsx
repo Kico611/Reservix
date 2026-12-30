@@ -1,5 +1,5 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
-import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
+import {cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {WorkspaceContext} from '../workspace/WorkspaceContext';
 import EmployeesPage from './EmployeesPage';
@@ -18,5 +18,35 @@ describe('employees',()=>{
  it('creates worker and access in one request',async()=>{show();fireEvent.click(await screen.findByRole('button',{name:/Dodaj zaposlenika/}));fireEvent.change(screen.getByLabelText('Ime i prezime'),{target:{value:'New'}});fireEvent.click(screen.getByLabelText('Omogući pristup aplikaciji'));fireEvent.change(screen.getByLabelText('E-mail zaposlenika'),{target:{value:'new@example.com'}});fireEvent.click(screen.getByRole('button',{name:'Dodaj zaposlenika',exact:true}));await waitFor(()=>expect(employeeRequest).toHaveBeenCalledWith(workspace,'',{auth:false,body:{name:'New',phone_number:null,email:'new@example.com'}}));expect((await screen.findByLabelText('Jednokratni kod',{selector:'input'})).value).toBe(setup.setup_token);});
  it('can enable access later',async()=>{show();fireEvent.click(await screen.findByRole('button',{name:'Više opcija za Marko'}));fireEvent.click(screen.getByRole('button',{name:'Omogući pristup aplikaciji'}));fireEvent.change(screen.getByLabelText('E-mail zaposlenika'),{target:{value:'new@example.com'}});fireEvent.click(screen.getByRole('button',{name:'Omogući pristup',exact:true}));await waitFor(()=>expect(employeeRequest).toHaveBeenCalledWith(workspace,'accounts',{auth:true,body:{role:'employee',tenant_id:'t',salon_id:'s',employee_id:'e',email:'new@example.com',full_name:'Marko'}}));});
  it('links calendar to employee',async()=>{show();expect((await screen.findByRole('link',{name:'Raspored'})).getAttribute('href')).toBe('/calendar?employee=e');});
- it('deactivates with version',async()=>{vi.spyOn(window,'confirm').mockReturnValue(true);show();fireEvent.click(await screen.findByRole('button',{name:'Više opcija za Marko'}));fireEvent.click(screen.getByRole('button',{name:'Deaktiviraj zaposlenika'}));await waitFor(()=>expect(employeeRequest).toHaveBeenCalledWith(workspace,'e/update',{auth:false,body:{name:'Marko',phone_number:null,active:'no',version:'v'}}));});
+ it('deactivates with version',async()=>{show();fireEvent.click(await screen.findByRole('button',{name:'Više opcija za Marko'}));fireEvent.click(screen.getByRole('button',{name:'Deaktiviraj zaposlenika'}));fireEvent.click(await screen.findByRole('button',{name:'Deaktiviraj',exact:true}));await waitFor(()=>expect(employeeRequest).toHaveBeenCalledWith(workspace,'e/update',{auth:false,body:{name:'Marko',phone_number:null,active:'no',version:'v'}}));});
+});
+
+it('opens employee edit in a dialog and preserves the original values',async()=>{
+  show();fireEvent.click(await screen.findByRole('button',{name:'Uredi'}));
+  const dialog=screen.getByRole('dialog',{name:'Obrazac zaposlenika'});
+  expect(within(dialog).getByLabelText('Ime i prezime').value).toBe('Marko');
+  fireEvent.click(within(dialog).getByRole('button',{name:'Zatvori'}));
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+it('keeps a failed employee save visible inside its dialog',async()=>{
+  employeeRequest.mockImplementation((_w,_path,opts)=>opts?.body?Promise.reject(Object.assign(new Error('Neispravan unos'),{status:400})):Promise.resolve(data));
+  show();fireEvent.click(await screen.findByRole('button',{name:/Dodaj zaposlenika/}));
+  const dialog=screen.getByRole('dialog',{name:'Obrazac zaposlenika'});
+  fireEvent.change(within(dialog).getByLabelText('Ime i prezime'),{target:{value:'Test'}});
+  fireEvent.click(within(dialog).getByRole('button',{name:'Dodaj zaposlenika',exact:true}));
+  expect((await within(dialog).findByRole('alert')).textContent).toContain('Neispravan unos');
+  expect(within(dialog).getByLabelText('Ime i prezime').value).toBe('Test');
+});
+it('shows the one-time code in a separate dismissible dialog',async()=>{
+  show();fireEvent.click(await screen.findByRole('button',{name:/Dodaj zaposlenika/}));
+  const dialog=screen.getByRole('dialog',{name:'Obrazac zaposlenika'});
+  fireEvent.change(within(dialog).getByLabelText('Ime i prezime'),{target:{value:'New'}});
+  fireEvent.click(within(dialog).getByLabelText('Omogući pristup aplikaciji'));
+  fireEvent.change(within(dialog).getByLabelText('E-mail zaposlenika'),{target:{value:'new@example.com'}});
+  fireEvent.click(within(dialog).getByRole('button',{name:'Dodaj zaposlenika',exact:true}));
+  const code=await screen.findByRole('dialog',{name:'Kod za postavljanje lozinke'});
+  expect(within(code).getByLabelText('Jednokratni kod',{selector:'input'}).value).toBe(setup.setup_token);
+  fireEvent.click(within(code).getByRole('button',{name:'Sakrij kod'}));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.queryByLabelText('Jednokratni kod',{selector:'input'})).toBeNull();
 });

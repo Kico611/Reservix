@@ -479,9 +479,8 @@ class TestConversationEngineV2(unittest.TestCase):
         response = self.send("Želim termin")
         self.assertEqual(self.active_session().state, "select_service")
         response = self.choose(response, "Šišanje")
-        self.assertEqual(self.active_session().state, "select_employee")
-        self.assertNotIn("Bilo koji djelatnik", [option.title for option in response.options])
-        response = self.choose(response, "Marko")
+        # Sole eligible employee is selected automatically.
+        self.assertNotIn("Odabir djelatnika", response.text)
         conversation = self.active_session()
         self.assertEqual(conversation.state, "select_appointment")
         self.assertEqual(conversation.context["service_id"], str(self.service.id))
@@ -494,6 +493,64 @@ class TestConversationEngineV2(unittest.TestCase):
         self.assertIn("Popodne:", response.text)
         self.assertTrue(conversation.context["slot_overview"]["choices"])
         self.assertNotIn("menu", conversation.context)
+
+    def test_employee_choice_with_two_eligible_employees(self):
+        second = self.employee_repo.create(tenant_id=self.tenant_a.id,
+            salon_id=self.salon_a.id, name="Ivan")
+        self.service_repo.assign_to_employee(tenant_id=self.tenant_a.id,
+            salon_id=self.salon_a.id, employee_id=second.id, service_id=self.service.id)
+        self.select_salon_a()
+        response = self.choose(self.send("Želim termin"), "Šišanje")
+        self.assertEqual(self.active_session().state, "select_employee")
+        self.assertTrue({"Ivan", "Marko"}.issubset({o.title for o in response.options}))
+        response = self.choose(response, "Marko")
+        self.assertEqual(self.active_session().state, "select_appointment")
+        self.send("Natrag")
+        self.assertEqual(self.active_session().state, "select_employee")
+
+    def test_only_eligible_employee_is_selected(self):
+        second = self.employee_repo.create(tenant_id=self.tenant_a.id,
+            salon_id=self.salon_a.id, name="Ivan")
+        # Unassigned second employee does not create a redundant choice.
+        self.select_salon_a()
+        self.choose(self.send("Želim termin"), "Šišanje")
+        self.assertEqual(self.active_session().context["employee_id"], str(self.employee.id))
+        self.assertEqual(self.active_session().state, "select_appointment")
+        self.service_repo.assign_to_employee(tenant_id=self.tenant_a.id,
+            salon_id=self.salon_a.id, employee_id=second.id, service_id=self.service.id)
+        second.is_active = False
+        self.session.flush()
+        self.send("Natrag")
+        self.assertEqual(self.active_session().state, "select_service")
+        self.start_booking()
+        self.assertEqual(self.active_session().context["employee_id"], str(self.employee.id))
+
+    def test_no_eligible_employee_does_not_offer_slots(self):
+        self.employee.is_active = False
+        self.session.flush()
+        self.select_salon_a()
+
+        response = self.send("Želim termin")
+
+        self.assertEqual(
+            self.active_session().state,
+            "select_service"
+        )
+
+        self.assertNotIn(
+            "Šišanje",
+            [option.title for option in response.options]
+        )
+
+        self.assertNotIn(
+            "employee_id",
+            self.active_session().context
+        )
+
+        self.assertNotIn(
+            "slot_overview",
+            self.active_session().context
+        )
 
     def test_stale_menu_is_rejected(self):
 
@@ -536,8 +593,6 @@ class TestConversationEngineV2(unittest.TestCase):
         self.select_salon_a()
         self.send("1")
         self.assertEqual(self.active_session().state, "select_service")
-        self.send("1")
-        self.assertEqual(self.active_session().state, "select_employee")
         response = self.send("1")
         self.assertEqual(self.active_session().state, "select_appointment")
         self.assertEqual(self.active_session().context["employee_id"], str(self.employee.id))
@@ -601,11 +656,8 @@ class TestConversationEngineV2(unittest.TestCase):
             "Šišanje"
         )
 
-        response = self.choose(
-            response,
-            "Marko"
-        )
-
+        self.assertEqual(self.active_session().state, "select_appointment")
+        self.assertEqual(self.active_session().context["employee_id"], str(self.employee.id))
         return response
 
 
@@ -980,7 +1032,7 @@ class TestConversationEngineV2(unittest.TestCase):
         self.assertEqual(self.active_session().state, "select_appointment")
         self.assertEqual(self.visible_slots(), {})
         self.send("0")
-        self.assertEqual(self.active_session().state, "select_employee")
+        self.assertEqual(self.active_session().state, "select_service")
 
 
     def test_seven_day_overview_refresh_and_old_selections(self):
@@ -1086,7 +1138,7 @@ class TestConversationEngineV2(unittest.TestCase):
         self.assertEqual(self.active_session().state, 'select_appointment')
         self.assertEqual(self.upcoming_appointments(), [])
         self.send('Natrag')
-        self.assertEqual(self.active_session().state, 'select_employee')
+        self.assertEqual(self.active_session().state, 'select_service')
 
     def test_change_time_from_booking_confirmation(self):
         from conversations.v2.slot_serializer import deserialize_slot

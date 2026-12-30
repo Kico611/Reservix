@@ -8,8 +8,10 @@ export const dateLabel=date=>new Intl.DateTimeFormat('hr-HR',{timeZone:'UTC',wee
 export const statusLabel={confirmed:'Potvrđena',completed:'Završena',cancelled:'Otkazana',no_show:'Nedolazak'};
 export const sourceLabel={whatsapp:'WhatsApp',admin:'Ručno',import:'Uvezeno'};
 export function allowedActions(appointment, now, manage) {
-  if(!manage || appointment.status!=='confirmed') return [];
-  if(Date.parse(appointment.starts_at)>Date.parse(now)) return ['cancelled'];
-  if(Date.parse(appointment.ends_at)<=Date.parse(now)) return ['completed','no_show'];
+  if(!manage) return [];
+  const ended=Date.parse(appointment.ends_at)<=Date.parse(now);
+  if(ended && ['confirmed','completed'].includes(appointment.status)) return ['no_show'];
+  if(ended && appointment.status==='no_show') return ['completed'];
+  if(appointment.status==='confirmed' && Date.parse(appointment.starts_at)>Date.parse(now)) return ['cancelled'];
   return [];
 }

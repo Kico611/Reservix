@@ -40,6 +40,10 @@ class DashboardService:
             rows = list(session.scalars(select(Appointment).where(*scope,
                 Appointment.starts_at < end, Appointment.ends_at > start)))
             today = [a for a in rows if start <= a.starts_at < end]
+            remaining_appointments = sum(
+                    1 for a in today
+                    if a.status == 'confirmed' and a.starts_at >= now
+                )
             counts = {status: 0 for status in ('confirmed', 'completed', 'cancelled', 'no_show')}
             amounts = defaultdict(Decimal)
             unpriced = 0
@@ -83,4 +87,5 @@ class DashboardService:
                     "schedule_published": allows_day(published,day), "next_week_published": allows_day(published,next_week),
                     "occupancy_percent": round(100 * busy / total, 1) if total else None,
                     "booking_values": [{"currency": c, "amount": str(v)} for c,v in sorted(amounts.items())] if employee_id is None else None,
+                    "remaining_appointments": remaining_appointments,
                     "unpriced_count": unpriced if employee_id is None else None, "upcoming": upcoming}

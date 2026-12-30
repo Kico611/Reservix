@@ -66,13 +66,36 @@ class TestPostgresCalendarEdit(unittest.TestCase):
         day=self.service.overview(*self.scope,None,self.day,'day')['days'][0]
         self.assertNotIn(result['id'],[b['id'] for s in day['shifts'] for b in s['blocks']])
 
+    def test_full_day_block_includes_last_day_and_restores_slots(self):
+        from zoneinfo import ZoneInfo
+        day = self.day + timedelta(days=7)
+        sid = UUID(self.first()['service_id'])
+        self.assertTrue(self.service.slots(*self.scope,self.e1,sid,day))
+        data = dict(start_date=str(day-timedelta(days=1)),start_time='00:00',
+                    end_date=str(day+timedelta(days=1)),end_time='00:00',block_type='vacation')
+        result = self.service.add_block(*self.scope,self.e1,data)
+        self.assertEqual(self.service.slots(*self.scope,self.e1,sid,day),[])
+        overview = self.service.overview(*self.scope,None,day,'day')['days'][0]
+        block = next(b for s in overview['shifts'] for b in s['blocks'] if b['id']==result['id'])
+        self.assertEqual(datetime.fromisoformat(block['full_end']).astimezone(ZoneInfo('Europe/Sarajevo')).date(),day+timedelta(days=1))
+        self.service.remove_block(*self.scope,self.e1,UUID(result['id']))
+        self.assertTrue(self.service.slots(*self.scope,self.e1,sid,day))
+
+    def test_today_sick_leave_preserves_confirmed_booking(self):
+        from services.postgres.booking.exceptions import SlotUnavailableError
+        data=dict(start_date=str(self.day),start_time='00:00',end_date=str(self.day+timedelta(days=1)),
+                  end_time='00:00',block_type='sick_leave')
+        with self.assertRaises(SlotUnavailableError):
+            self.service.add_block(*self.scope,self.e1,data)
+        self.assertEqual(len(self.entries()),2)
+
     def test_employee_and_foreign_denied(self):
         from services.auth.authorization_service import AccessDenied
-        a=self.first(); aid=UUID(a['id']); sid=UUID(a['service_id'])
+        a=next(a for a in self.entries() if a['employee_id']==str(self.e2)); aid=UUID(a['id']); sid=UUID(a['service_id'])
         for token,tenant,salon in [(self.worker_token,self.a,self.s1),(self.owner_token,self.b,self.s2)]:
             with self.assertRaises(AccessDenied): self.service.move_slots(token,tenant,salon,aid,self.e1,sid,self.day)
             with self.assertRaises(AccessDenied): self.service.edit_notes(token,tenant,salon,aid,a['version'],'Forbidden')
-            with self.assertRaises(AccessDenied): self.service.add_block(token,tenant,salon,self.e1,{})
+            with self.assertRaises(AccessDenied): self.service.add_block(token,tenant,salon,self.e2,{})
 
     def test_service_change_and_reminder_ledger_preserved(self):
         from decimal import Decimal

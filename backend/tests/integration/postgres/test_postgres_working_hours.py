@@ -74,7 +74,7 @@ class TestPostgresWorkingHours(unittest.TestCase):
         self.assertFalse(r['can_manage']);self.assertEqual([x['id'] for x in r['employees']],[str(self.e1)])
         for token,tid,sid,eid in [(self.worker_token,self.a,self.s1,self.e2),(self.worker_token,self.a,self.s1,None),(self.owner_token,self.b,self.s2,self.e3)]:
             with self.assertRaises(AccessDenied):self.service.overview(token,tid,sid,eid,self.monday)
-        with self.assertRaises(AccessDenied):self.service.save(self.worker_token,self.a,self.s1,self.e1,{'mode':'standard','week':r['week'],'version':r['version'],'schedule':[[]]*7})
+        with self.assertRaises(AccessDenied):self.service.save(self.worker_token,self.a,self.s1,self.e2,{'mode':'standard','week':r['week'],'version':r['version'],'schedule':[[]]*7})
         with self.assertRaises(AuthenticationRequired):self.service.overview(None,self.a,self.s1,self.e1,self.monday)
     def test_past_day_read_only(self):
         with self.assertRaises(ValueError):self.save('week',[[['09:00','17:00']]]+[None]*6,self.monday-timedelta(days=7))

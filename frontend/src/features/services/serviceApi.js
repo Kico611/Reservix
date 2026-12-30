@@ -1,5 +1,5 @@
 import {AuthError} from '../auth/authApi';
-const errors={400:'Provjerite naziv, cijenu, trajanje i odabrane zaposlenike.',401:'Sesija je istekla.',403:'Pristup nije dopušten.',409:'Usluga je u međuvremenu izmijenjena, naziv već postoji ili zaposlenik više nije aktivan. Osvježite popis.'};
+const errors={400:'Provjerite naziv, cijenu, trajanje i odabrane zaposlenike.',401:'Sesija je istekla.',403:'Pristup nije dopušten.',409:'Promjena nije moguća. Usluga je izmijenjena, povezana sa zaposlenikom ili potvrđenim terminom, naziv već postoji ili se valuta promijenila. Osvježite popis.'};
 export async function serviceRequest(workspace,path='',{body,signal}={}){
   const scope=new URLSearchParams({tenant_id:workspace.tenant_id,salon_id:workspace.salon_id});
   let response;

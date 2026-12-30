@@ -38,6 +38,12 @@ def edit_time(value):
     return result.astimezone(timezone.utc)
 
 
+def is_full_day_block(data):
+    return (data.get('block_type') in ('vacation', 'sick_leave')
+            and data.get('start_time') in ('00:00', '00:00:00')
+            and data.get('end_time') in ('00:00', '00:00:00'))
+
+
 def block_times(data, zone):
     values = []
     for prefix in ('start', 'end'):
@@ -50,9 +56,25 @@ def block_times(data, zone):
             raise ValueError('Ambiguous or nonexistent local time')
         values.append(value)
     a, b = values
-    if not timedelta(0) < b - a <= timedelta(days=31):
+    if is_full_day_block(data):
+        days = (date.fromisoformat(data['end_date']) - date.fromisoformat(data['start_date'])).days
+        valid = 1 <= days <= 31 and b > a
+    else:
+        valid = timedelta(0) < b - a <= timedelta(days=31)
+    if not valid:
         raise ValueError('Invalid block interval')
     return a, b
+
+
+def block_window(data, zone, now):
+    start, end = block_times(data, zone)
+    if start < now:
+        if not is_full_day_block(data) or start.astimezone(zone).date() != now.astimezone(zone).date():
+            raise ValueError('Block cannot start in the past')
+        start = now
+    if end <= start:
+        raise ValueError('Invalid block interval')
+    return start, end
 
 
 def clean_note(value):
@@ -72,14 +94,18 @@ class CalendarEditMixin:
             raise AppointmentNotFoundError('Not found')
         return row
 
-    def _lock_edit(self, session, tenant_id, salon_id, appointment_id, version, target_employee=None):
+    def _lock_edit(self, session, tenant_id, salon_id, appointment_id, version, target_employee=None, *, token, own):
         repo = AppointmentRepository(session)
         row = self._get_appointment(repo, tenant_id, salon_id, appointment_id)
         old_employee = row.employee_id
+        self._check_target(own, old_employee)
+        if target_employee is not None:
+            self._check_target(own, target_employee)
         for employee_id in sorted({old_employee, target_employee or old_employee}):
             employee = repo.lock_employee(tenant_id, salon_id, employee_id)
             if employee is None or (employee_id == target_employee and not employee.is_active):
                 raise SlotUnavailableError('Employee unavailable')
+        self._action_scope(session, token, tenant_id, salon_id, old_employee)
         row = self._get_appointment(repo, tenant_id, salon_id, appointment_id, lock=True)
         if row.employee_id != old_employee or row.updated_at != edit_time(version):
             raise BookingOfferChangedError('Appointment changed')
@@ -95,18 +121,19 @@ class CalendarEditMixin:
     def move_slots(self, token, tenant_id, salon_id, appointment_id, employee_id, service_id, day):
         from services.postgres.admin.calendar_service import serialize_slot
         with self.factory() as session:
-            self._scope(session, token, tenant_id, salon_id, write=True)
+            _, _, own = self._action_scope(session, token, tenant_id, salon_id, employee_id)
             if not date(2000, 1, 1) <= day <= date(2100, 12, 24):
                 raise ValueError('Invalid date')
             row = self._get_appointment(AppointmentRepository(session), tenant_id, salon_id, appointment_id)
+            self._check_target(own, row.employee_id)
             if row.status != 'confirmed' or row.starts_at <= self.clock():
                 raise CancellationNotAllowedError('Appointment cannot be moved')
             return [serialize_slot(s) for s in self._edit_slots(session, row, employee_id, service_id, day)]
 
     def move(self, token, tenant_id, salon_id, appointment_id, employee_id, service_id, data):
         with self.factory.begin() as session:
-            salon, _ = self._scope(session, token, tenant_id, salon_id, write=True)
-            row = self._lock_edit(session, tenant_id, salon_id, appointment_id, data['version'], employee_id)
+            salon, _, own = self._action_scope(session, token, tenant_id, salon_id, employee_id, write=True)
+            row = self._lock_edit(session, tenant_id, salon_id, appointment_id, data['version'], employee_id, token=token, own=own)
             now = self.clock()
             if row.status != 'confirmed' or row.starts_at <= now:
                 raise CancellationNotAllowedError('Appointment cannot be moved')
@@ -144,8 +171,8 @@ class CalendarEditMixin:
 
     def edit_notes(self, token, tenant_id, salon_id, appointment_id, version, notes):
         with self.factory.begin() as session:
-            self._scope(session, token, tenant_id, salon_id, write=True)
-            row = self._lock_edit(session, tenant_id, salon_id, appointment_id, version)
+            _, _, own = self._action_scope(session, token, tenant_id, salon_id, write=True)
+            row = self._lock_edit(session, tenant_id, salon_id, appointment_id, version, token=token, own=own)
             row.notes = clean_note(notes)
             row.updated_at = func.clock_timestamp()
             session.flush()
@@ -153,14 +180,13 @@ class CalendarEditMixin:
 
     def add_block(self, token, tenant_id, salon_id, employee_id, data):
         with self.factory.begin() as session:
-            salon, _ = self._scope(session, token, tenant_id, salon_id, write=True)
-            start, end = block_times(data, ZoneInfo(salon.timezone))
+            salon, _, own = self._action_scope(session, token, tenant_id, salon_id, employee_id, write=True)
             repo = AppointmentRepository(session)
             employee = repo.lock_employee(tenant_id, salon_id, employee_id)
             if employee is None or not employee.is_active:
                 raise SlotUnavailableError('Employee unavailable')
-            if start < self.clock():
-                raise ValueError('Block cannot start in the past')
+            self._action_scope(session, token, tenant_id, salon_id, employee_id)
+            start, end = block_window(data, ZoneInfo(salon.timezone), self.clock())
             if repo.list_busy_intervals(tenant_id, salon_id, employee_id, start, end):
                 raise SlotUnavailableError('Block overlaps confirmed appointments')
             schedule = ScheduleRepository(session)
@@ -173,9 +199,10 @@ class CalendarEditMixin:
 
     def remove_block(self, token, tenant_id, salon_id, employee_id, block_id):
         with self.factory.begin() as session:
-            self._scope(session, token, tenant_id, salon_id, write=True)
+            self._action_scope(session, token, tenant_id, salon_id, employee_id, write=True)
             if AppointmentRepository(session).lock_employee(tenant_id, salon_id, employee_id) is None:
                 raise AppointmentNotFoundError('Not found')
+            self._action_scope(session, token, tenant_id, salon_id, employee_id)
             row = session.scalar(select(TimeBlock).where(TimeBlock.id == block_id,
                 TimeBlock.employee_id == employee_id).with_for_update().execution_options(populate_existing=True))
             if row is None:

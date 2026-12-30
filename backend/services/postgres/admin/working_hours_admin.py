@@ -74,7 +74,7 @@ class WorkingHoursAdminService:
                 raise AccessDenied('Access denied')
             employee_id=employee_id or (employees[0].id if employees else None)
             result={'employees':[{'id':str(e.id),'name':e.name} for e in employees], 'employee_id':str(employee_id) if employee_id else None,
-                    'week':week.isoformat(),'today':today.isoformat(),'timezone':salon.timezone,'can_manage':manager,
+                    'week':week.isoformat(),'today':today.isoformat(),'timezone':salon.timezone,'can_manage':manager,'can_edit':True,
                     'standard':None,'exceptions':None,'version':None}
             published=published_weeks(session,tenant_id,salon_id,week,week)
             result.update(manual_publication=published is not None, published=allows_day(published,week))
@@ -126,10 +126,11 @@ class WorkingHoursAdminService:
         is_standard=data['mode']=='standard'
         schedule=parse_week(data['schedule'],allow_inherit=not is_standard)
         with self.factory.begin() as session:
-            _lock_actor(session,token).require_salon_management(tenant_id,salon_id)
+            _lock_actor(session,token).require_employee_access(tenant_id,salon_id,employee_id)
             worker=AppointmentRepository(session).lock_employee(tenant_id,salon_id,employee_id)
             if worker is None or not worker.is_active:
                 raise AccessDenied('Access denied')
+            AuthorizationService(session,token).require_employee_access(tenant_id,salon_id,employee_id)
             salon=session.scalar(select(Salon).where(Salon.id==salon_id,Salon.tenant_id==tenant_id,Salon.is_active.is_(True)))
             if salon is None:
                 raise AccessDenied('Access denied')

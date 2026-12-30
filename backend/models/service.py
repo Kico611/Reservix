@@ -25,6 +25,7 @@ class Service(Base):
     __tablename__ = "services"
 
     __table_args__ = (
+        CheckConstraint("archived_at IS NULL OR NOT is_active", name="archived_inactive"),
         UniqueConstraint(
             "salon_id",
             "id",
@@ -78,6 +79,8 @@ class Service(Base):
         nullable=False,
         server_default=true()
     )
+
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

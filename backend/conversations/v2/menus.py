@@ -134,6 +134,12 @@ def resolve_selection(
     # Tekstualni fallback: korisnik upisuje broj.
     text = (message.text or "").strip()
 
+    if text.casefold() == "natrag":
+        return next(
+            (option for option in options if option["action"] == "back"),
+            None
+        )
+
     if not text.isascii() or not text.isdecimal():
         return None
 

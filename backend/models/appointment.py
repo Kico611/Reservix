@@ -131,6 +131,8 @@ class Appointment(Base):
             "customer_id",
             "starts_at"
         ),
+        Index("ix_appointments_confirmed_end", "ends_at", "id",
+              postgresql_where=text("status = 'confirmed'")),
         Index("ix_appointments_channel_reminder", "channel_id", "starts_at", "id",
               postgresql_where=text("status = 'confirmed' AND source = 'whatsapp'")),
     )

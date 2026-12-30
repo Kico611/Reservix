@@ -16,7 +16,7 @@ export async function loadDashboard(workspace, signal) {
     const validCount = value => Number.isSafeInteger(value) && value >= 0;
     if (!data || !/^\d{4}-\d{2}-\d{2}$/.test(data.date) || typeof data.timezone !== 'string' || !Number.isFinite(Date.parse(data.generated_at)) ||
         !['confirmed','completed','cancelled','no_show'].every(k=>validCount(data.counts?.[k])) ||
-        !['capacity_minutes','occupied_minutes','remaining_free_minutes','active_employees'].every(k=>validCount(data[k])) ||
+        !['capacity_minutes','occupied_minutes','remaining_free_minutes','active_employees','remaining_appointments'].every(k=>validCount(data[k])) ||
         !(data.occupancy_percent === null || (Number.isFinite(data.occupancy_percent) && data.occupancy_percent >= 0 && data.occupancy_percent <= 100)) ||
         !(workspace.role === 'employee' ? data.booking_values === null && data.unpriced_count === null : Array.isArray(data.booking_values) && data.booking_values.every(v=>/^[A-Z]{3}$/.test(v.currency) && typeof v.amount === 'string' && /^\d+(\.\d+)?$/.test(v.amount)) && validCount(data.unpriced_count)) ||
         !Array.isArray(data.upcoming) || !data.upcoming.every(a=>typeof a.id === 'string' && typeof a.employee_name === 'string' && typeof a.service_name === 'string' && (a.customer_name === null || typeof a.customer_name === 'string') && Number.isFinite(Date.parse(a.starts_at)) && Number.isFinite(Date.parse(a.ends_at)) && ['admin','whatsapp','import'].includes(a.source))) throw Error();

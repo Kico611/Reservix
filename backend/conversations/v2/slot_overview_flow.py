@@ -32,7 +32,8 @@ def show_slot_overview(engine, flow, page=None):
     employee = next((item for item in engine._employee_options(flow)
                      if str(item.employee_id) == employee_id), None)
     if employee is None:
-        return engine._with_notice(engine._show_employees(flow), 'Odaberite djelatnika.')
+        # The selection became invalid; do not silently switch employees or recurse.
+        return engine._with_notice(engine._show_services(flow), 'Odabrani djelatnik više nije dostupan za ovu uslugu. Molimo odaberite uslugu ponovno.')
     slots = engine.availability_service.get_available_slots(
         tenant_id=salon.tenant_id, salon_id=salon.id, service_id=service_id,
         employee_id=UUID(employee_id), packed=True,
@@ -115,7 +116,7 @@ def handle_slot_text(engine, flow, message):
             if pending:
                 _clear_clarification(flow)
                 return repeat_slot_overview(engine, flow, 'Odaberite drugi termin.')
-            return engine._show_employees(flow)
+            return engine._go_back(flow)
         if normalized == 'odustani':
             return engine._show_main_menu(flow)
     overview = flow.context.get('slot_overview', {})

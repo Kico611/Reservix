@@ -1,0 +1,27 @@
+.dialog {
+  width:min(680px,calc(100% - 32px)); max-width:none;
+  max-height:calc(100vh - 32px); max-height:calc(100dvh - 32px);
+  box-sizing:border-box; padding:0; border:1px solid #29382f;
+  border-radius:16px; background:#111a15; color:#edf5ef;
+  overflow:auto; overscroll-behavior:contain; color-scheme:dark;
+  margin:auto; box-shadow:0 20px 80px #0008;
+}
+.dialog::backdrop { background:#000a; }
+.dialog:focus-visible { outline:2px solid #4ade80; outline-offset:2px; }
+.dialog > section { border:0; border-radius:inherit; margin:0; min-width:0; }
+.handle { display:none; }
+:global(body):has(.dialog[open]) { overflow:hidden; }
+@media(max-width:800px) {
+  .dialog { position:fixed; inset:auto 0 0; margin:0; width:100%;
+    max-height:calc(100vh - 12px); max-height:calc(100dvh - 12px);
+    border-radius:20px 20px 0 0; border-bottom:0;
+    padding:0 0 env(safe-area-inset-bottom,0px); }
+  .handle { display:block; width:36px; height:4px; margin:10px auto 0;
+    border-radius:99px; background:#526258; }
+  .dialog > section { padding:16px 16px 22px; }
+  .dialog fieldset { grid-template-columns:minmax(0,1fr); }
+  .dialog input:not([type=checkbox]),.dialog select,.dialog textarea {
+    width:100%; min-width:0; min-height:44px; font-size:16px;
+  }
+  .dialog button { min-height:44px; }
+}

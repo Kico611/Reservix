@@ -1,3 +1,36 @@
 .page{display:grid;gap:16px;min-width:0;color:#e8f1eb}.panel,.day{display:grid;gap:14px;background:#111a15;border:1px solid #293a30;border-radius:14px;padding:16px;min-width:0}.header,.dayHeading,.actions,.tabs{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap}.actions,.tabs{justify-content:flex-start}.page h2,.page h3,.page p{margin:0}.page h2{font-size:1.12rem}.page h3{font-size:1rem}.muted{color:#9cafa3;font-size:.85rem;line-height:1.5}.special{color:#4ade80;font-size:.8rem}.days{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px}.day{align-content:start}.page button{background:#19291f;color:#e8f1eb;border:1px solid #3a5142;border-radius:8px;padding:9px 12px;cursor:pointer;font:inherit;font-size:.88rem}.page button.primary,.page button[aria-pressed=true]{background:#4ade80;color:#092013;border-color:#4ade80;font-weight:650}.page button:disabled{opacity:.5;cursor:not-allowed}.page button:focus-visible,.page input:focus-visible,.page select:focus-visible{outline:2px solid #4ade80;outline-offset:2px}.page label{display:grid;gap:5px;font-size:.85rem;color:#b9c9bf;min-width:0}.page input,.page select{box-sizing:border-box;width:100%;min-width:0;background:#090d0c;color:#e8f1eb;border:1px solid #35483b;border-radius:8px;padding:8px;font:inherit;color-scheme:dark}.interval{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;gap:8px;align-items:end;padding:8px 0;border-bottom:1px solid #293a30}.interval>span{grid-column:1/-1;font-size:.95rem}.error,.notice{padding:13px;border-radius:9px;font-size:.9rem}.error{background:#3c2426;color:#ffc5c8}.notice{background:#1b3022;color:#b2f5c7}@media(max-width:600px){.panel,.day{padding:12px}.interval{grid-template-columns:repeat(2,minmax(0,1fr))}.interval button{grid-column:1/-1;justify-self:start}}
 
 .publication{display:grid;gap:.5rem;padding:.85rem;border:1px solid #293a30;border-radius:.75rem;margin:.5rem 0}.publication p{margin:0}.published{color:#4ade80}.unpublished{color:#fbbf24}
+
+/* Mobile schedule view; desktop layout remains unchanged. */
+.mobilePage{display:grid;gap:10px;min-width:0;padding-bottom:8px}
+.mobilePanel{display:grid;gap:12px;min-width:0;background:#111a15;border:1px solid #293a30;border-radius:14px;padding:12px}
+.mobileHeading{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.mobileHeading button{display:grid;place-items:center;min-width:44px;min-height:44px;padding:8px}
+.mobileTabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;background:#0a100d;border-radius:10px;padding:4px}
+.page .mobileTabs button{min-height:44px;padding:8px 5px;white-space:normal;line-height:1.25}
+.page .mobileTabs button[aria-pressed=true]{background:#203c2a;color:#4ade80;border-color:#355a41}
+.weekNav{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:7px;text-align:center}
+.page .weekNav button{min-height:44px;padding:0;font-size:1.6rem}
+.weekNav strong{font-size:.86rem;line-height:1.35;overflow-wrap:anywhere}
+.dateNav{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:end;gap:10px}
+.page .dateNav button,.page .dateNav input,.mobilePanel select{min-height:44px}
+.mobileStatus{display:grid;gap:8px;padding:10px 12px;border-radius:10px;background:#0b140e;border:1px solid #293a30;font-size:.9rem}
+.mobileDays{display:grid;gap:7px;min-width:0}
+.page .mobileDay,.mobileDay{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px 12px;min-width:0;min-height:58px;text-align:left;background:#111a15;border:1px solid #293a30;border-radius:12px;color:#e8f1eb}
+.page button.mobileDay:hover{background:#19291f}
+.dayDate{display:grid;align-content:center;text-align:center;gap:1px;border-right:1px solid #293a30;padding-right:8px;color:#9cafa3;font-size:.75rem}
+.dayDate strong{font-size:1.05rem;line-height:1.2;color:#e8f1eb}
+.dayTimes{display:grid;gap:2px;min-width:0;font-size:.9rem;line-height:1.4;overflow-wrap:anywhere}
+.dayTimes strong{font-weight:550}.editMark{font-size:1.45rem;color:#9cafa3;line-height:1}
+.mobileSave{position:sticky;bottom:0;z-index:3;display:grid;gap:8px;padding:10px 10px max(10px,env(safe-area-inset-bottom));background:#111a15;border:1px solid #3a5142;border-radius:12px;box-shadow:0 -5px 18px #0005}
+.mobileSave p{font-size:.82rem;color:#b9c9bf}
+.sheet{position:fixed;inset:auto 0 0;margin:0 auto;width:min(100%,540px);max-width:100%;max-height:86vh;max-height:86dvh;overflow:auto;overscroll-behavior:contain;box-sizing:border-box;padding:0;border:1px solid #35483b;border-radius:20px 20px 0 0;background:#141e17;color:#e8f1eb;color-scheme:dark;box-shadow:0 -12px 45px #0007}
+.sheet::backdrop{background:#0009}.sheetContent{display:grid;gap:12px;padding:10px 16px max(16px,env(safe-area-inset-bottom));min-width:0}.sheetHandle{height:4px;width:34px;border-radius:10px;background:#546359;margin:0 auto 3px}
+.sheetHeader{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}.sheetHeader h3{font-size:1.1rem;line-height:1.35}.page .sheetHeader button{min-width:44px;min-height:44px;padding:0;font-size:1.5rem;flex-shrink:0}
+.page .switchLine{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;font-size:.95rem}.page .sheet input[type=checkbox],.page .sheet input[type=radio]{width:20px;min-width:20px;height:20px;accent-color:#4ade80;margin:0;flex-shrink:0}
+.mobileShift{display:grid;gap:5px}.mobileShiftFields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 40px;gap:6px;align-items:end}.page .mobileShiftFields input{min-height:44px;font-size:16px;padding:6px}.page .mobileShiftFields button{min-height:44px;padding:0;color:#ffc5c8;font-size:1.3rem}
+.sheetActions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:8px}.page .sheetActions button,.page .sheetContent>button,.page .mobileStatus button{min-height:44px;white-space:normal}
+.copyBox{display:grid;gap:8px}.copyDays{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.page .copyDays label{display:flex;align-items:center;gap:8px;min-height:36px;overflow-wrap:anywhere}
+.page .radioCard{display:flex;align-items:flex-start;gap:10px;border:1px solid #35483b;border-radius:12px;padding:12px}.radioCard>span{display:grid;gap:4px}.radioCard:has(input:checked){border-color:#4ade80;background:#193022}
+@media(max-width:360px){.mobilePanel{padding:10px}.page .mobileDay,.mobileDay{padding:9px;gap:7px;grid-template-columns:38px minmax(0,1fr) auto}.sheetContent{padding-left:10px;padding-right:10px}.mobileShiftFields{gap:4px;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 36px}}

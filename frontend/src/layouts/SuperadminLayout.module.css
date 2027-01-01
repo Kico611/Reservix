@@ -1,0 +1,15 @@
+/* Scoped to Superadmin. Owner/Employee CSS and mobile navigation are untouched. */
+.navigation,.group { display:grid; gap:4px; min-width:0; }
+.navigation { gap:18px; }
+.groupLabel { padding:0 11px 4px; }
+.quickLinks { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:14px; }
+.quickLink { display:grid; align-content:start; justify-items:start; gap:12px; padding:20px; border-radius:14px; border:1px solid var(--admin-border); background:var(--admin-surface); color:var(--admin-fg); text-decoration:none; min-width:0; }
+.quickLink:hover { border-color:#4ade80; background:#18271e; }
+.quickLink:focus-visible { outline:2px solid var(--admin-green); outline-offset:3px; }
+.pending { color:var(--admin-muted); font-size:12px; }
+@media(max-width:800px) {
+  .platform .navigation { display:flex; gap:12px; overflow-x:auto; padding:4px; scrollbar-width:thin; }
+  .platform .group { display:flex; flex:0 0 auto; gap:4px; }
+  .platform .groupLabel { display:none; }
+  .platform .quickLinks { grid-template-columns:minmax(0,1fr); }
+}

@@ -6,6 +6,7 @@ import {loadWorkspaces} from '../features/workspace/workspaceApi';
 import {navigationFor, selectWorkspace, workspaceKey, roleFor, roleLabel} from '../features/workspace/workspacePolicy';
 import {WorkspaceContext, useWorkspace} from '../features/workspace/WorkspaceContext';
 import AdminIcon from './AdminIcon';
+import SuperadminLayout from './SuperadminLayout';
 import MobileNavigation, {useMobileNavigation} from './MobileNavigation';
 import DashboardPage from '../features/dashboard/DashboardPage';
 import CalendarPage from '../features/calendar/CalendarPage';
@@ -72,6 +73,10 @@ export default function AdminLayout({user, onLogout}) {
   const mobileNav = mobileViewport && (role === 'owner' || role === 'employee');
   const home = role === 'unassigned' ? '/profile' : '/dashboard';
   const refresh = () => {setDirectory(null);setError('');setRetry(n=>n+1);};
+  if (directory && role === 'superadmin') {
+    return <SuperadminLayout user={user} refresh={refresh} onLogout={onLogout}
+      logout={logout} busy={busy} logoutError={logoutError}/>;
+  }
   return <div className={`${styles.shell} ${mobileNav ? styles.mobileShell : ''}`}>
     <aside className={styles.sidebar}>
       <div className={styles.brand}><img src={brand} alt="Reservix"/><span className={styles.brandCaption}>UPRAVLJAČKA PLOČA</span></div>

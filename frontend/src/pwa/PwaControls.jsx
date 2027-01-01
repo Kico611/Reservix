@@ -13,10 +13,12 @@ export default function PwaControls({enabled = import.meta.env.PROD, mandatory =
   const [prompt, setPrompt] = useState(null);
   const [instructions, setInstructions] = useState(false);
   const [hidden, setHidden] = useState(false);
-  const {status,message,check,apply}=usePwaUpdate(enabled,mandatory);
-  const updateReady=['update','reload','applying'].includes(status);
+  // Reservix: standalone-only update UI v1
+  const requireUpdate = enabled && installed && mandatory;
+  const {status,message,check,apply}=usePwaUpdate(enabled,requireUpdate);
+  const updateReady=installed && ['update','reload','applying'].includes(status);
   const busy=status==='applying';
-  const blocked=mandatory && status!=='ready';
+  const blocked=requireUpdate && status!=='ready';
   const installing = useRef(false);
 
   useEffect(() => {
@@ -25,7 +27,7 @@ export default function PwaControls({enabled = import.meta.env.PROD, mandatory =
     const sync = () => setInstalled(standalone());
     const network = () => setOnline(navigator.onLine !== false);
     const capture = event => {event.preventDefault(); setPrompt(event); setHidden(false);};
-    const didInstall = () => {setInstalled(true); setPrompt(null); setInstructions(false);};
+    const didInstall = () => {setInstalled(standalone()); setHidden(true); setPrompt(null); setInstructions(false);};
     window.addEventListener('online', network);
     window.addEventListener('offline', network);
     window.addEventListener('beforeinstallprompt', capture);
@@ -57,7 +59,7 @@ export default function PwaControls({enabled = import.meta.env.PROD, mandatory =
   }
 
   const showInstall = enabled && online && !installed && !hidden && !blocked;
-  const showBar = enabled && !blocked && (showInstall || !online || updateReady || message);
+  const showBar = enabled && !blocked && (showInstall || !online || updateReady || (installed && message));
   return <>
     {showBar && <section className={styles.bar} aria-label="Reservix aplikacija">
     {!online && <p className={styles.offline} role="status">Nema internetske veze. Za pregled i promjene rezervacija potrebna je veza s poslužiteljem. Ne ponavljajte spremanje dok ne provjerite stanje.</p>}
@@ -72,7 +74,7 @@ export default function PwaControls({enabled = import.meta.env.PROD, mandatory =
     {showInstall && instructions && <div className={styles.instructions}>
       {appleMobile() ? <p>Otvorite Reservix u Safariju, dodirnite Dijeli, zatim Dodaj na početni zaslon (Add to Home Screen) i Dodaj. Ako se prikaže opcija Otvori kao web-aplikaciju, uključite je.</p> : <p>U Chromeu ili Edgeu otvorite izbornik preglednika i potražite Instaliraj aplikaciju ili Dodaj na početni zaslon. Dostupnost ovisi o pregledniku i sigurnoj HTTPS vezi. Na macOS-u Safari može nuditi Dodaj u Dock.</p>}
     </div>}
-    {message && <p role="alert" className={styles.offline}>{message}</p>}
+    {installed && message && <p role="alert" className={styles.offline}>{message}</p>}
   </section>}
     {typeof children==='function' && <div inert={blocked?'':undefined}>{children(blocked)}</div>}
     {blocked && <RequiredUpdateDialog status={status} online={online} message={message} onUpdate={apply} onCheck={check}/>}

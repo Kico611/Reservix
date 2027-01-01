@@ -4,6 +4,7 @@ import ProfilePage from '../features/settings/ProfilePage';
 import SalonsPage from '../features/superadmin/SalonsPage';
 import AccountsPage from '../features/superadmin/AccountsPage';
 import ChannelsPage from '../features/superadmin/ChannelsPage';
+import PlatformDashboardPage from '../features/superadmin/PlatformDashboardPage';
 import {WorkspaceContext} from '../features/workspace/WorkspaceContext';
 import {navigationFor} from '../features/workspace/workspacePolicy';
 import AdminIcon from './AdminIcon';
@@ -26,21 +27,7 @@ function Page({item, menu}) {
       <h1 className={shared.pageTitle}>{item.label}</h1>
       <p className={shared.muted}>{item.description}</p>
     </div>
-    {item.id === 'profile' ? <ProfilePage/> : item.id === 'tenants' ? <SalonsPage/> : item.id === 'accounts' ? <AccountsPage/> : item.id === 'channels' ? <ChannelsPage/> : item.id === 'dashboard' ? <>
-      <section className={shared.panel}>
-        <div className={shared.featureIcon}><AdminIcon name="dashboard"/></div>
-        <h2 className={shared.panelTitle}>Upravljanje platformom</h2>
-        <p className={shared.muted}>Pristup platformi je aktivan. Operativni podaci i administrativne funkcije bit će povezani u sljedećim fazama.</p>
-      </section>
-      <div className={styles.quickLinks} aria-label="Moduli za upravljanje platformom">
-        {onboarding.map(id => menu.find(entry => entry.id === id)).filter(Boolean).map(entry =>
-          <NavLink key={entry.id} to={pathFor(entry.id)} aria-label={`Otvori modul: ${entry.label}`} className={styles.quickLink}>
-            <span className={shared.featureIcon}><AdminIcon name={entry.icon}/></span>
-            <strong>{entry.label}</strong><span className={shared.muted}>{entry.description}</span>
-            <span className={styles.pending}>{['tenants','accounts','channels'].includes(entry.id) ? 'Dostupno' : 'U pripremi'}</span>
-          </NavLink>)}
-      </div>
-    </> : <section className={shared.panel}>
+    {item.id === 'profile' ? <ProfilePage/> : item.id === 'tenants' ? <SalonsPage/> : item.id === 'accounts' ? <AccountsPage/> : item.id === 'channels' ? <ChannelsPage/> : item.id === 'dashboard' ? <PlatformDashboardPage/> : <section className={shared.panel}>
       <div className={shared.featureIcon}><AdminIcon name={item.icon}/></div>
       <span className={shared.eyebrow}>U PRIPREMI</span>
       <h2 className={shared.panelTitle}>Modul još nije dostupan</h2>

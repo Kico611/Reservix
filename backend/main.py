@@ -17,7 +17,9 @@ from api.admin.workspace_router import create_workspace_router
 from api.admin.platform_salons_router import create_platform_salons_router
 from api.admin.platform_accounts_router import create_platform_accounts_router
 from api.admin.platform_channels_router import create_platform_channels_router
+from api.admin.platform_dashboard_router import create_platform_dashboard_router
 from services.postgres.admin.platform_channels import PlatformChannelService
+from services.postgres.admin.platform_dashboard import PlatformDashboardService
 from services.postgres.admin.platform_accounts import PlatformAccountService
 from services.postgres.admin.platform_salons import PlatformSalonService
 from api.admin.dashboard_router import create_dashboard_router
@@ -310,6 +312,7 @@ def create_app() -> FastAPI:
     app.include_router(create_platform_salons_router(PlatformSalonService(SessionLocal), origins=auth_origins))
     app.include_router(create_platform_accounts_router(PlatformAccountService(SessionLocal), origins=auth_origins))
     app.include_router(create_platform_channels_router(PlatformChannelService(SessionLocal), origins=auth_origins))
+    app.include_router(create_platform_dashboard_router(PlatformDashboardService(SessionLocal)))
     app.include_router(create_dashboard_router(DashboardService(SessionLocal)))
     app.include_router(create_calendar_router(CalendarService(SessionLocal), origins=auth_origins))
     app.include_router(create_employee_router(EmployeeAdminService(SessionLocal), origins=auth_origins))

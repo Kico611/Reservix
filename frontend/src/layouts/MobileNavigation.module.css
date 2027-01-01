@@ -1,0 +1,37 @@
+.bar {
+  position:fixed; z-index:30; inset:auto 0 0; display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr)); gap:3px;
+  min-height:64px; padding:5px max(8px,env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left));
+  background:var(--admin-surface,#111a15); border-top:1px solid var(--admin-border,#26372c);
+  box-shadow:0 -4px 20px #0003;
+}
+.tab {
+  display:flex; flex-direction:column; justify-content:center; align-items:center; gap:4px;
+  min-width:0; min-height:54px; padding:5px 2px; border:0; border-radius:9px;
+  background:transparent; color:var(--admin-muted,#a2b3a7); text-decoration:none;
+  font:inherit; font-size:10.5px; font-weight:600; line-height:1.15; text-align:center; cursor:pointer;
+}
+.tab svg { width:22px; height:22px; flex-shrink:0; }
+.tab span { max-width:100%; overflow-wrap:anywhere; }
+.selected { color:var(--admin-green,#4ade80); background:#193022; }
+.tab:focus-visible,.moreLink:focus-visible,.close:focus-visible,.logout:focus-visible { outline:2px solid var(--admin-green,#4ade80); outline-offset:-2px; }
+.sheet {
+  position:fixed; inset:auto 0 0; margin:0 auto; width:100%; max-width:800px;
+  max-height:85vh; max-height:85dvh; padding:0; border:1px solid #26372c; border-bottom:0;
+  border-radius:20px 20px 0 0; background:#111a15; color:#edf5ef; overflow-y:auto;
+  overscroll-behavior:contain; font:inherit;
+}
+.sheet::backdrop { background:#0009; }
+.sheetContent { padding:18px max(16px,env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left)); }
+.sheetHeader { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:8px; }
+.sheetHeader h2 { margin:0; font-size:22px; }
+.close { display:grid; place-items:center; width:44px; height:44px; border:0; border-radius:9px; color:inherit; background:#1c3023; font:inherit; font-size:27px; cursor:pointer; }
+.moreList { display:grid; gap:3px; }
+.moreLink,.logout { display:flex; gap:12px; align-items:center; min-height:48px; padding:10px 12px; border-radius:9px; font:inherit; font-weight:550; text-decoration:none; color:inherit; }
+.moreLink span,.logout span { flex:1; text-align:left; }
+.moreLink svg,.logout svg { flex-shrink:0; }
+.moreLink svg:last-child { width:16px; color:#a2b3a7; }
+.moreLink:hover,.logout:hover { background:#193022; }
+.moreLink.selected { color:#4ade80; }
+.logout { margin-top:12px; width:100%; cursor:pointer; background:transparent; border:1px solid #26372c; }
+.logout:disabled { opacity:.5; cursor:not-allowed; }

@@ -56,3 +56,9 @@
   .headerActions { gap:8px; }
 }
 @media (max-width:380px) { .identity { display:none; } .header { gap:8px; } .logout { padding:8px; font-size:13px; } .brandCaption { font-size:9px; } }
+
+/* Reservix mobile bottom navigation: preserve the desktop sidebar. */
+@media (max-width:800px) {
+  .mobileShell { grid-template-rows:auto 1fr; }
+  .mobileShell .main { padding-bottom:calc(104px + env(safe-area-inset-bottom,0px)); }
+}

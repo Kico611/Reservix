@@ -6,6 +6,7 @@ import {loadWorkspaces} from '../features/workspace/workspaceApi';
 import {navigationFor, selectWorkspace, workspaceKey, roleFor, roleLabel} from '../features/workspace/workspacePolicy';
 import {WorkspaceContext, useWorkspace} from '../features/workspace/WorkspaceContext';
 import AdminIcon from './AdminIcon';
+import MobileNavigation, {useMobileNavigation} from './MobileNavigation';
 import DashboardPage from '../features/dashboard/DashboardPage';
 import CalendarPage from '../features/calendar/CalendarPage';
 import EmployeesPage from '../features/employees/EmployeesPage';
@@ -39,6 +40,7 @@ function Section({item}) {
 
 export default function AdminLayout({user, onLogout}) {
   const navigate = useNavigate();
+  const mobileViewport = useMobileNavigation();
   const [directory,setDirectory] = useState(null);
   const [selected,setSelected] = useState('');
   const [error,setError] = useState('');
@@ -67,9 +69,10 @@ export default function AdminLayout({user, onLogout}) {
   const workspace = directory ? selectWorkspace(directory, selected) : null;
   const role = directory ? roleFor(directory, workspace) : 'unassigned';
   const menu = directory ? navigationFor(role) : [];
+  const mobileNav = mobileViewport && (role === 'owner' || role === 'employee');
   const home = role === 'unassigned' ? '/profile' : '/dashboard';
   const refresh = () => {setDirectory(null);setError('');setRetry(n=>n+1);};
-  return <div className={styles.shell}>
+  return <div className={`${styles.shell} ${mobileNav ? styles.mobileShell : ''}`}>
     <aside className={styles.sidebar}>
       <div className={styles.brand}><img src={brand} alt="Reservix"/><span className={styles.brandCaption}>UPRAVLJAČKA PLOČA</span></div>
       {directory && (role === 'superadmin' || !workspace || directory.workspaces.length > 1) && <div className={styles.scope}>
@@ -79,7 +82,7 @@ export default function AdminLayout({user, onLogout}) {
         </select> : <span className={styles.scopeName}>{role === 'superadmin' ? 'Reservix platforma' : 'Nema dodijeljenog salona'}</span>}
         <span className={styles.scopeRole}>{roleLabel(role)}</span>
       </div>}
-      {directory && <nav className={styles.nav} aria-label="Glavna navigacija">
+      {directory && !mobileNav && <nav className={styles.nav} aria-label="Glavna navigacija">
         {menu.map(item=><NavLink key={item.id} to={`/${item.id}`} className={({isActive})=>`${styles.navLink} ${isActive ? styles.active : ''}`}><AdminIcon name={item.icon}/><span>{item.label}</span></NavLink>)}
       </nav>}
       <div className={styles.sidebarFooter}>Reservix · v2</div>
@@ -87,7 +90,7 @@ export default function AdminLayout({user, onLogout}) {
     <div className={styles.body}>
       <header className={styles.header}>
         <div className={styles.headerInfo}><span className={styles.eyebrow}>RESERVIX / {directory ? roleLabel(role) : 'PRISTUP'}</span><strong className={styles.headerName}>{workspace?.salon_name || (role === 'superadmin' ? 'Platforma' : 'Moj račun')}</strong></div>
-        <div className={styles.headerActions}><div className={styles.identity}><span className={styles.avatar} aria-hidden="true">{(user.full_name || user.email || '?').slice(0,1).toUpperCase()}</span><span className={styles.identityText}>{user.full_name || user.email}</span></div><button className={styles.logout} type="button" disabled={busy} onClick={logout}><AdminIcon name="logout"/><span>{busy ? 'Odjava…' : 'Odjavi se'}</span></button></div>
+        <div className={styles.headerActions}><div className={styles.identity}><span className={styles.avatar} aria-hidden="true">{(user.full_name || user.email || '?').slice(0,1).toUpperCase()}</span><span className={styles.identityText}>{user.full_name || user.email}</span></div>{!(mobileNav && role === 'owner') && <button className={styles.logout} type="button" disabled={busy} onClick={logout}><AdminIcon name="logout"/><span>{busy ? 'Odjava…' : 'Odjavi se'}</span></button>}</div>
       </header>
       <main className={styles.main}>
         {logoutError && <p className={styles.error} role="alert">{logoutError}</p>}
@@ -97,5 +100,6 @@ export default function AdminLayout({user, onLogout}) {
         </WorkspaceContext.Provider>}
       </main>
     </div>
+    {directory && mobileNav && <MobileNavigation menu={menu} role={role} busy={busy} onLogout={logout}/>}
   </div>;
 }

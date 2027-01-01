@@ -5,6 +5,7 @@ never from client-provided role or tenant claims. Keep the checked operation
 in that session/transaction. Does not commit or expose an HTTP admin route.
 """
 from sqlalchemy import select
+from core.platform_lifecycle_lock import lifecycle_shared
 from models import Tenant, Salon, Employee
 from repositories.postgres.user_repository import UserRepository
 from services.auth.access_policy import AccessContext, MembershipScope
@@ -42,6 +43,7 @@ class AuthorizationService:
 
     def require_tenant_management(self, tenant_id) -> AccessContext:
         principal = self.require_authenticated()
+        lifecycle_shared(self.session, 'tenant', tenant_id)
         if not principal.can_manage_tenant(tenant_id) or self.session.scalar(
             select(Tenant.id).where(Tenant.id == tenant_id, Tenant.status == 'active')
         ) is None:
@@ -55,6 +57,7 @@ class AuthorizationService:
 
     def require_salon_management(self, tenant_id, salon_id) -> AccessContext:
         principal = self.require_authenticated()
+        lifecycle_shared(self.session, 'tenant', tenant_id)
         if not principal.can_manage_tenant(tenant_id) or self.session.scalar(
             self._active_salon_query(tenant_id, salon_id)
         ) is None:
@@ -63,6 +66,7 @@ class AuthorizationService:
 
     def require_employee_access(self, tenant_id, salon_id, employee_id) -> AccessContext:
         principal = self.require_authenticated()
+        lifecycle_shared(self.session, 'tenant', tenant_id)
         if not principal.can_access_employee(tenant_id, salon_id, employee_id) or self.session.scalar(
             self._active_salon_query(tenant_id, salon_id).join(
                 Employee, Employee.salon_id == Salon.id).where(

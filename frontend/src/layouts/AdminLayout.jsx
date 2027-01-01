@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
-import {Navigate, NavLink, Route, Routes, useNavigate} from 'react-router-dom';
+import {Navigate, NavLink, Route, Routes, useLocation, useNavigate} from 'react-router-dom';
 import {authApi} from '../features/auth/authApi';
 import brand from '../features/auth/reservix-logo.svg';
 import {loadWorkspaces} from '../features/workspace/workspaceApi';
@@ -41,6 +41,7 @@ function Section({item}) {
 
 export default function AdminLayout({user, onLogout}) {
   const navigate = useNavigate();
+  const {pathname} = useLocation();
   const mobileViewport = useMobileNavigation();
   const [directory,setDirectory] = useState(null);
   const [selected,setSelected] = useState('');
@@ -69,11 +70,19 @@ export default function AdminLayout({user, onLogout}) {
   }
   const workspace = directory ? selectWorkspace(directory, selected) : null;
   const role = directory ? roleFor(directory, workspace) : 'unassigned';
+  // Wait for the server-confirmed platform role. The router hook belongs to
+  // this persistent layout, rather than a Navigate mounted with the child.
+  const platformEntry = Boolean(directory && role === 'superadmin' &&
+    (pathname === '/' || /^\/superadmin\/*$/.test(pathname)));
+  useEffect(() => {
+    if (platformEntry) navigate('/superadmin/dashboard', {replace:true});
+  }, [platformEntry, navigate]);
   const menu = directory ? navigationFor(role) : [];
   const mobileNav = mobileViewport && (role === 'owner' || role === 'employee');
   const home = role === 'unassigned' ? '/profile' : '/dashboard';
   const refresh = () => {setDirectory(null);setError('');setRetry(n=>n+1);};
   if (directory && role === 'superadmin') {
+    if (platformEntry) return <div role="status">Učitavanje platforme…</div>;
     return <SuperadminLayout user={user} refresh={refresh} onLogout={onLogout}
       logout={logout} busy={busy} logoutError={logoutError}/>;
   }

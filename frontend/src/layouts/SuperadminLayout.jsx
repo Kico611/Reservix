@@ -1,6 +1,8 @@
 import {Navigate, NavLink, Route, Routes} from 'react-router-dom';
 import brand from '../features/auth/reservix-logo.svg';
 import ProfilePage from '../features/settings/ProfilePage';
+import SalonsPage from '../features/superadmin/SalonsPage';
+import AccountsPage from '../features/superadmin/AccountsPage';
 import {WorkspaceContext} from '../features/workspace/WorkspaceContext';
 import {navigationFor} from '../features/workspace/workspacePolicy';
 import AdminIcon from './AdminIcon';
@@ -22,7 +24,7 @@ function Page({item, menu}) {
       <h1 className={shared.pageTitle}>{item.label}</h1>
       <p className={shared.muted}>{item.description}</p>
     </div>
-    {item.id === 'profile' ? <ProfilePage/> : item.id === 'dashboard' ? <>
+    {item.id === 'profile' ? <ProfilePage/> : item.id === 'tenants' ? <SalonsPage/> : item.id === 'accounts' ? <AccountsPage/> : item.id === 'dashboard' ? <>
       <section className={shared.panel}>
         <div className={shared.featureIcon}><AdminIcon name="dashboard"/></div>
         <h2 className={shared.panelTitle}>Upravljanje platformom</h2>
@@ -33,7 +35,7 @@ function Page({item, menu}) {
           <NavLink key={entry.id} to={pathFor(entry.id)} aria-label={`Otvori modul: ${entry.label}`} className={styles.quickLink}>
             <span className={shared.featureIcon}><AdminIcon name={entry.icon}/></span>
             <strong>{entry.label}</strong><span className={shared.muted}>{entry.description}</span>
-            <span className={styles.pending}>U pripremi</span>
+            <span className={styles.pending}>{['tenants','accounts'].includes(entry.id) ? 'Dostupno' : 'U pripremi'}</span>
           </NavLink>)}
       </div>
     </> : <section className={shared.panel}>

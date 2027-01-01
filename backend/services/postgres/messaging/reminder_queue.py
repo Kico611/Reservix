@@ -8,6 +8,7 @@ from uuid import UUID
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+from core.platform_lifecycle_lock import lifecycle_shared
 
 from models import Appointment
 from models.outbound_message import OutboundMessage
@@ -40,6 +41,7 @@ class ReminderQueue:
         Competing schedulers lock the same appointment row; the ledger PK is
         the final duplicate barrier. Roll back the whole transaction on error.
         """
+        lifecycle_shared(self.session, 'channel', channel_id)
         previews = self.service.preview_due(channel_id=channel_id,
                                              now=self._now(now), limit=limit)
         ids = []

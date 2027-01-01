@@ -83,3 +83,6 @@ __all__.extend(["PasswordSetup", "AuthAccountEvent"])
 
 from models.schedule_publication import SchedulePublication
 __all__.append("SchedulePublication")
+
+from models.platform_event import PlatformEvent
+__all__.append("PlatformEvent")

@@ -1,0 +1,12 @@
+import {afterEach, expect, it, vi} from 'vitest';
+import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
+import {WorkspaceContext} from '../workspace/WorkspaceContext';
+import SalonsPage from './SalonsPage';
+
+const data={tenants:[{id:'t1',name:'Studio',status:'active'}],salons:[{id:'s1',tenant_id:'t1',tenant_name:'Studio',tenant_status:'active',name:'Salon A',city:'Mostar',address:null,country:'BA',currency:'BAM',timezone:'Europe/Sarajevo',is_active:true,version:'v1',channels:[{id:'c1',name:'Shared 1',type:'shared',status:'active'}]}]};
+const response=(value,status=200)=>({ok:status<400,status,json:async()=>value});
+function show(fetchMock){vi.stubGlobal('fetch',fetchMock);const onLogout=vi.fn();render(<WorkspaceContext.Provider value={{onLogout,refresh:vi.fn()}}><SalonsPage/></WorkspaceContext.Provider>);return onLogout;}
+afterEach(()=>{cleanup();vi.unstubAllGlobals();});
+it('shows salons and channel types, then filters results',async()=>{show(vi.fn().mockResolvedValue(response(data)));await screen.findByText('Salon A');expect(screen.getByText(/Shared 1 · Basic/)).toBeTruthy();fireEvent.change(screen.getByLabelText('Pretraži salone'),{target:{value:'missing'}});expect(screen.queryByText('Salon A')).toBeNull();});
+it('creates new tenant and salon with strict fields',async()=>{const fetchMock=vi.fn().mockResolvedValueOnce(response(data)).mockResolvedValueOnce(response({id:'s2'},201)).mockResolvedValue(response(data));show(fetchMock);await screen.findByText('Salon A');fireEvent.click(screen.getByRole('button',{name:'+ Novi salon'}));fireEvent.change(screen.getByLabelText('Naziv poslovnog subjekta'),{target:{value:'New Tenant'}});fireEvent.change(screen.getByLabelText('Naziv salona'),{target:{value:'Salon B'}});fireEvent.change(screen.getByLabelText('Grad'),{target:{value:'Split'}});fireEvent.change(screen.getByLabelText('Država'),{target:{value:'HR'}});fireEvent.click(screen.getByRole('button',{name:'Spremi salon'}));await waitFor(()=>expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(2));expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({name:'Salon B',city:'Split',address:'',country:'HR',tenant_name:'New Tenant'});await screen.findByText(/Salon je kreiran/);});
+it('revokes expired session',async()=>{const onLogout=show(vi.fn().mockResolvedValue(response({},401)));await waitFor(()=>expect(onLogout).toHaveBeenCalled());});

@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Callable
 
 from sqlalchemy.orm import Session
+from core.platform_lifecycle_lock import lifecycle_shared
 
 from conversations.v2.engine import ConversationEngine
 from conversations.v2.states import ConversationState
@@ -23,6 +24,7 @@ class ConversationMessageHandler:
     def __call__(
         self, session: Session, channel: ChannelConfig, message: IncomingMessage,
     ) -> None:
+        lifecycle_shared(session, 'channel', channel.id)
         response = ConversationEngine(session, clock=self.clock).process(
             channel=channel, message=message,
         )

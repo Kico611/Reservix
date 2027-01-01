@@ -44,6 +44,12 @@ class PlatformChannelService:
                          for s,t in session.execute(select(Salon,Tenant).join(Tenant,Tenant.id==Salon.tenant_id)
                          .where(Salon.is_active.is_(True), Tenant.status=='active').order_by(Salon.name, Salon.id))
                          if s.id not in linked]
+            # Only never-used drafts expose the edit/delete actions and their provider ID.
+            for c in channel_rows:
+                row = by_id[str(c.id)]
+                row['draft_editable'] = self._unused_draft(session, c)
+                if row['draft_editable']:
+                    row['draft_provider_id'] = c.provider_channel_id
             if runtime is not None:
                 for channel in channels:
                     channel["runtime"] = runtime.get(channel["id"])
@@ -191,6 +197,71 @@ class PlatformChannelService:
                   'channel_activated' if status == 'active' else 'channel_deactivated')
             session.flush()
             return dict(id=str(channel_id), status=status, version=channel_version(channel), changed=True)
+
+    @staticmethod
+    def _unused_draft(session, channel):
+        from models.platform_event import PlatformEvent
+        if channel.status != 'inactive' or channel.provider != 'whapi':
+            return False
+        if channel.credential_ref != 'env:' + channel_setup_names(channel.id)['token_env']:
+            return False
+        actions = set(session.scalars(select(PlatformEvent.action).where(
+            PlatformEvent.entity_type == 'channel', PlatformEvent.entity_id == channel.id)))
+        if 'channel_created' not in actions or actions - {'channel_created', 'channel_draft_edited'}:
+            return False
+        # Check all mapped foreign keys, including historical salon assignments,
+        # health states, messages, sessions, reminders and appointments. Never
+        # rely on ON DELETE CASCADE to decide whether a draft is disposable.
+        table = WhatsAppChannel.__table__
+        for dependent in table.metadata.tables.values():
+            for fk in dependent.foreign_keys:
+                if fk.column is table.c.id:
+                    if session.scalar(select(fk.parent).where(fk.parent == channel.id).limit(1)) is not None:
+                        return False
+        return True
+
+    def change_draft(self, token, channel_id, *, version, delete=False, runtime_allowed=False, **fields):
+        from sqlalchemy import func
+        try:
+            with self.factory.begin() as session:
+                actor = _lock_actor(session, token).require_superadmin()
+                # Same channel -> provisioning lock order as status activation.
+                if not lifecycle_try_exclusive(session, 'channel', channel_id):
+                    raise LifecycleConflict('scope_busy')
+                if not lifecycle_try_exclusive(session, 'channel', UUID(int=0)):
+                    raise LifecycleConflict('scope_busy')
+                channel = ChannelRepository(session).get_by_id(channel_id, lock=True)
+                if channel is None:
+                    raise PlatformNotFound()
+                if channel_version(channel) != version:
+                    raise LifecycleConflict('channel_changed')
+                if not self._unused_draft(session, channel):
+                    raise LifecycleConflict('draft_has_history')
+                if delete and runtime_allowed:
+                    raise LifecycleConflict('draft_runtime_allowed')
+                if delete:
+                    audit(session, actor, 'channel', channel_id, 'channel_draft_deleted')
+                    session.delete(channel)
+                    session.flush()
+                    return {'id': str(channel_id), 'deleted': True}
+                name, phone, provider_id, kind = validate_channel_draft(**fields)
+                if session.scalar(select(WhatsAppChannel.id).where(
+                    WhatsAppChannel.id != channel_id, WhatsAppChannel.provider == 'whapi',
+                    WhatsAppChannel.provider_channel_id == provider_id).limit(1)) is not None:
+                    raise LifecycleConflict('duplicate_provider_id')
+                if session.scalar(select(WhatsAppChannel.id).where(
+                    WhatsAppChannel.id != channel_id, WhatsAppChannel.phone_number == phone).limit(1)) is not None:
+                    raise LifecycleConflict('duplicate_phone')
+                channel.name = name
+                channel.phone_number = phone
+                channel.provider_channel_id = provider_id
+                channel.channel_type = kind
+                channel.updated_at = session.scalar(select(func.clock_timestamp()))
+                audit(session, actor, 'channel', channel_id, 'channel_draft_edited')
+                session.flush()
+                return {'id': str(channel_id), 'version': channel_version(channel), 'updated': True}
+        except IntegrityError:
+            raise LifecycleConflict('draft_conflict') from None
 
     def link(self, token, channel_id, salon_id):
         try:

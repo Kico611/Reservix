@@ -8,7 +8,7 @@ const labels = {
   inactive: "Neaktivan",
   suspended: "Suspendiran",
 };
-const reasons = {runtime_not_allowed:'Kanal nije dopušten u aktivnom dinamičkom runtimeu. Provjerite backend konfiguraciju i ponovno učitajte popis.',unsupported_transition:'Ova promjena statusa nije dopuštena. Suspendirani kanal zahtijeva zaseban postupak.',webhook_confirmation_required:'Potvrdite da je webhook konfiguriran u Whapiju.',channel_changed:'Kanal je promijenjen. Zatvorite modal i osvježite popis.',configuration_not_verified:'Konfiguracija nije potvrđena. Provjerite token, webhook secret, ID i broj.',channel_circuit_blocked:'Kanal je blokiran sigurnosnim circuit breakerom. Aktivacija ne zaobilazi zaštitu.',upcoming_appointments:'Povezani saloni imaju potvrđene termine koji još nisu završili. Kanal nije deaktiviran.',
+const reasons = {draft_has_history:'Kanal više nije neiskorišteni nacrt. Povijest i veze moraju ostati sačuvane.',draft_runtime_allowed:'Kanal je na popisu dopuštenih runtime kanala. Uklonite ga iz backend konfiguracije prije brisanja.',runtime_not_allowed:'Kanal nije dopušten u aktivnom dinamičkom runtimeu. Provjerite backend konfiguraciju i ponovno učitajte popis.',unsupported_transition:'Ova promjena statusa nije dopuštena. Suspendirani kanal zahtijeva zaseban postupak.',webhook_confirmation_required:'Potvrdite da je webhook konfiguriran u Whapiju.',channel_changed:'Kanal je promijenjen. Zatvorite modal i osvježite popis.',configuration_not_verified:'Konfiguracija nije potvrđena. Provjerite token, webhook secret, ID i broj.',channel_circuit_blocked:'Kanal je blokiran sigurnosnim circuit breakerom. Aktivacija ne zaobilazi zaštitu.',upcoming_appointments:'Povezani saloni imaju potvrđene termine koji još nisu završili. Kanal nije deaktiviran.',
   check_busy: "Provjera je trenutno zauzeta. Pokušajte ponovno.",
   configuration_changed: "Konfiguracija se promijenila. Osvježite popis.",
   duplicate_provider_id: "Whapi Channel ID već postoji.",
@@ -107,6 +107,7 @@ const runtimeLabels = {
 function RuntimeStatus({ runtime }) {
   const status = runtime?.status;
   const last = runtime?.last_tick_at;
+  const schedulers=runtime?.schedulers;
   const tone =
     status === "running"
       ? ui.good
@@ -131,9 +132,7 @@ function RuntimeStatus({ runtime }) {
       <p>
         {status
           ? "Ciklus ne potvrđuje isporuku poruke."
-          : "Prikaz statusa dostupan je samo u dinamičkom načinu rada za dopuštene kanale."}
-      </p>
-    </div>
+          : 'Prikaz statusa dostupan je samo u dinamičkom načinu rada za dopuštene kanale.'}</p>{schedulers&&<div className={ui.schedulerRows}>{[['health','Health'],['reminders','Podsjetnici'],['reconciliation','Provjera isporuke']].map(([key,name])=>{const job=schedulers[key];const state=job?.status;const label=state==='not_applicable'?'Samo Pro':state==='waiting_salon'?'Čeka aktivan salon':runtimeLabels[state]||'Isključen';return <div key={key} className={ui.schedulerRow}><div><strong>{name}</strong>{job?.last_tick_at&&<small>Zadnji ciklus: {new Date(job.last_tick_at).toLocaleString('hr-HR')}</small>}</div><span className={`${ui.state} ${state==='running'?ui.good:['worker_error','discovery_error','invalid_configuration'].includes(state)?ui.bad:ui.neutral}`}>{label}</span></div>;})}</div>}</div>
   );
 }
 function Diagnostics({ result }) {
@@ -246,26 +245,29 @@ export default function ChannelsPage() {
       mounted.current = false;
     };
   }, []);
-  useEffect(() => {
-    const c = new AbortController();
-    setLoading(true);
-    setError("");
-    request(base, { signal: c.signal })
-      .then((v) => {
-        if (!c.signal.aborted) {
-          setData(v);
-          setLoading(false);
-        }
-      })
-      .catch((e) => {
-        if (c.signal.aborted) return;
-        setData(null);
-        setLoading(false);
-        if (e.status === 401) onLogout();
-        else setError(e.message);
-      });
-    return () => c.abort();
-  }, [revision, onLogout]);
+  // Phase 4D: serial polling, abort on manual refresh or route change; no loading flicker.
+  useEffect(()=>{
+    const c=new AbortController();let timer;let initial=true;
+    setLoading(true);setError('');
+    const schedule=()=>{if(!c.signal.aborted)timer=setTimeout(load,5000);};
+    async function load(){
+      if(c.signal.aborted)return;
+      if(!initial&&(document.visibilityState==='hidden'||lock.current||checkLock.current)){schedule();return;}
+      try{
+        const v=await request(base,{signal:c.signal});
+        if(c.signal.aborted)return;
+        setData(v);setError('');
+      }catch(e){
+        if(c.signal.aborted)return;
+        if(e.status===401){c.abort();onLogout();return;}
+        if(initial){setData(null);setError(e.message);}
+        else setError('Automatsko osvježavanje nije uspjelo. Prikazani statusi mogu biti zastarjeli.');
+      }finally{
+        if(!c.signal.aborted){if(initial)setLoading(false);initial=false;schedule();}
+      }
+    }
+    load();return()=>{c.abort();clearTimeout(timer);};
+  },[revision,onLogout]);
   useEffect(() => {
     if (!editor) return;
     const node = dialog.current;
@@ -339,6 +341,20 @@ export default function ChannelsPage() {
       if (mounted.current) setChecking("");
     }
   }
+  function openDraftEdit(c, remove=false){
+    setDraft({name:c.name,phone_number:c.phone_number,provider_channel_id:c.draft_provider_id,channel_type:c.channel_type});
+    setEditor({...c,draftChange:remove?'delete':'edit'});setNotice('');setFormError('');
+  }
+  async function saveDraftChange(e){
+    e.preventDefault();if(lock.current||checkLock.current||!editor?.draftChange)return;
+    const removing=editor.draftChange==='delete';const id=editor.id;
+    lock.current=true;setBusy(true);setFormError('');
+    try{
+      await request(`${base}/${encodeURIComponent(id)}/${removing?'delete-draft':'edit-draft'}`,{body:removing?{version:editor.version}:{...draft,version:editor.version}});
+      if(mounted.current){setEditor(null);setChecks(old=>({...old,[id]:null}));setCheckErrors(old=>({...old,[id]:''}));setNotice(removing?'Neiskorišteni kanal je obrisan.':'Podaci kanala su spremljeni. Ponovno provjerite konfiguraciju.');setRevision(v=>v+1);}
+    }catch(e){if(mounted.current){if(e.status===401)onLogout();else setFormError(e.message);}}
+    finally{lock.current=false;if(mounted.current)setBusy(false);}
+  }
   function openStatus(c){setEditor({...c,statusChange:true});setWebhookConfirmed(false);setNotice('');setFormError('');}
   async function saveStatus(e){e.preventDefault();if(lock.current||checkLock.current||!editor?.statusChange)return;const desired=editor.status==='active'?'inactive':'active';if(desired==='active'&&!webhookConfirmed)return;lock.current=true;setBusy(true);setFormError('');try{await request(`${base}/${encodeURIComponent(editor.id)}/status`,{body:{status:desired,version:editor.version,webhook_confirmed:webhookConfirmed?'yes':'no'}});if(mounted.current){setEditor(null);setChecks(old=>({...old,[editor.id]:null}));setCheckErrors(old=>({...old,[editor.id]:''}));setNotice(desired==='active'?'Kanal je aktiviran. Supervisor će pokrenuti worker.':'Kanal je deaktiviran. Worker će dovršiti zaustavljanje.');setRevision(v=>v+1);}}catch(e){if(mounted.current){if(e.status===401)onLogout();else setFormError(e.message);}}finally{lock.current=false;if(mounted.current)setBusy(false);}}
   function open(c) {
@@ -397,8 +413,7 @@ export default function ChannelsPage() {
           <div>
             <h2>Pregled WhatsApp kanala</h2>
             <p>
-              Basic dijeli broj, Pro ima vlastiti broj. Konfiguracija, status
-              kanala i aktivnost workera prikazuju se odvojeno.
+              Basic dijeli broj, Pro ima vlastiti broj. Konfiguracija, status kanala i aktivnost workera prikazuju se odvojeno. Popis se automatski osvježava svakih 5 sekundi dok je stranica vidljiva.
             </p>
           </div>
           <div className={styles.actions}>
@@ -602,7 +617,8 @@ export default function ChannelsPage() {
                       </div>
                     
     <div className={ui.section}><div className={ui.sectionHeading}><strong>Status kanala</strong></div>{c.status==='suspended'?<p className={ui.hint}>Suspendirani kanal zahtijeva zaseban postupak.</p>:<><div className={ui.cardActions}><button type="button" className={c.status==='inactive'?styles.primary:ui.deactivate} disabled={!c.runtime||!c.version||!!checking||busy||loading} onClick={()=>openStatus(c)}>{c.status==='active'?'Deaktiviraj kanal':'Aktiviraj kanal'}</button></div>{!c.runtime&&<p className={ui.hint}>Promjena statusa dostupna je samo za kanale dopuštene u dinamičkom runtimeu.</p>}</>}</div>
-    </article>
+        {c.draft_editable&&<div className={ui.section}><div className={ui.sectionHeading}><strong>Upravljanje nacrtom</strong></div><p className={ui.hint}>Ovaj kanal još nije korišten. Možete ispraviti podatke ili ga trajno ukloniti iz Reservixa.</p><div className={ui.cardActions}><button type="button" disabled={busy||loading||!!checking} onClick={()=>openDraftEdit(c)}>Uredi kanal</button><button type="button" className={ui.deactivate} disabled={busy||loading||!!checking} onClick={()=>openDraftEdit(c,true)}>Izbriši kanal</button></div></div>}
+</article>
                   );
                 })}
               </div>
@@ -621,7 +637,7 @@ export default function ChannelsPage() {
             close();
           }}
         >
-          {editor.statusChange?<form className={styles.form} onSubmit={saveStatus}><h2 id="channel-link-title">{editor.status==='active'?'Deaktiviraj WhatsApp kanal':'Aktiviraj WhatsApp kanal'}</h2><p>{editor.name} · {editor.phone_number}</p>{editor.status==='active'?<><p className={ui.statusWarning}>Bot neće primati nove rezervacije ni odgovarati na ovom broju za sve povezane salone. Njihovi računi i postojeće veze ostaju nepromijenjeni.</p><p>Sustav neće deaktivirati kanal s potvrđenim terminima koji nisu završili ili porukama na čekanju/slanju. Whapi pretplata se ne otkazuje.</p></>:<><p>Backend ponovno provjerava token, secret, Whapi autorizaciju, ID i broj. Postojeće sigurnosne blokade ostaju na snazi.</p><label className={ui.webhookConfirm}><input type="checkbox" checked={webhookConfirmed} disabled={busy} onChange={e=>setWebhookConfirmed(e.target.checked)}/>Webhook URL i secret postavljeni su u Whapiju.</label><p>Ovo je ručna potvrda konfiguracije, ne dokaz isporuke webhooka. Nakon aktivacije testiraj stvarnu poruku.</p></>}{formError&&<p role="alert" className={styles.error}>{formError}</p>}<div className={styles.actions}><button type="button" disabled={busy} onClick={close}>Odustani</button><button type="submit" className={editor.status==='active'?ui.deactivate:styles.primary} disabled={busy||(editor.status==='inactive'&&!webhookConfirmed)}>{busy?'Provjera i spremanje…':editor.status==='active'?'Potvrdi deaktivaciju':'Potvrdi aktivaciju'}</button></div></form>:editor.create ? (
+          {editor.draftChange?<form className={styles.form} onSubmit={saveDraftChange}><h2 id="channel-link-title">{editor.draftChange==='delete'?'Izbriši neiskorišteni kanal':'Uredi neaktivan kanal'}</h2>{editor.draftChange==='delete'?<><p>{editor.name} · {editor.phone_number}</p><p className={ui.statusWarning}>Kanal će biti trajno uklonjen iz Reservixa. Ovo ne briše Whapi kanal niti otkazuje njegovu pretplatu. Audit zapis ostaje.</p></>:<><label>Naziv kanala<input required maxLength={150} disabled={busy} value={draft.name} onChange={e=>setDraft(v=>({...v,name:e.target.value}))}/></label><label>WhatsApp broj<input type="tel" required maxLength={16} disabled={busy} value={draft.phone_number} onChange={e=>setDraft(v=>({...v,phone_number:e.target.value}))}/></label><label>Whapi Channel ID<input required maxLength={255} autoComplete="off" disabled={busy} value={draft.provider_channel_id} onChange={e=>setDraft(v=>({...v,provider_channel_id:e.target.value}))}/></label><label>Vrsta kanala<select disabled={busy} value={draft.channel_type} onChange={e=>setDraft(v=>({...v,channel_type:e.target.value}))}><option value="shared">Basic · zajednički broj</option><option value="dedicated">Pro · zaseban broj</option></select></label><p>Kanal ostaje neaktivan. UUID i nazivi konfiguracijskih varijabli ostaju isti.</p></>}{formError&&<p role="alert" className={styles.error}>{formError}</p>}<div className={styles.actions}><button type="button" disabled={busy} onClick={close}>Odustani</button><button type="submit" className={editor.draftChange==='delete'?ui.deactivate:styles.primary} disabled={busy}>{busy?'Spremanje…':editor.draftChange==='delete'?'Potvrdi brisanje':'Spremi promjene'}</button></div></form>:editor.statusChange?<form className={styles.form} onSubmit={saveStatus}><h2 id="channel-link-title">{editor.status==='active'?'Deaktiviraj WhatsApp kanal':'Aktiviraj WhatsApp kanal'}</h2><p>{editor.name} · {editor.phone_number}</p>{editor.status==='active'?<><p className={ui.statusWarning}>Bot neće primati nove rezervacije ni odgovarati na ovom broju za sve povezane salone. Njihovi računi i postojeće veze ostaju nepromijenjeni.</p><p>Sustav neće deaktivirati kanal s potvrđenim terminima koji nisu završili ili porukama na čekanju/slanju. Whapi pretplata se ne otkazuje.</p></>:<><p>Backend ponovno provjerava token, secret, Whapi autorizaciju, ID i broj. Postojeće sigurnosne blokade ostaju na snazi.</p><label className={ui.webhookConfirm}><input type="checkbox" checked={webhookConfirmed} disabled={busy} onChange={e=>setWebhookConfirmed(e.target.checked)}/>Webhook URL i secret postavljeni su u Whapiju.</label><p>Ovo je ručna potvrda konfiguracije, ne dokaz isporuke webhooka. Nakon aktivacije testiraj stvarnu poruku.</p></>}{formError&&<p role="alert" className={styles.error}>{formError}</p>}<div className={styles.actions}><button type="button" disabled={busy} onClick={close}>Odustani</button><button type="submit" className={editor.status==='active'?ui.deactivate:styles.primary} disabled={busy||(editor.status==='inactive'&&!webhookConfirmed)}>{busy?'Provjera i spremanje…':editor.status==='active'?'Potvrdi deaktivaciju':'Potvrdi aktivaciju'}</button></div></form>:editor.create ? (
             <form className={styles.form} onSubmit={saveDraft}>
               <h2 id="channel-link-title">Novi WhatsApp kanal</h2>
               <p>

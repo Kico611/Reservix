@@ -168,12 +168,13 @@ def create_app() -> FastAPI:
             if _flag("RESERVIX_DYNAMIC_CHANNELS_ENABLED"):
                 if not enabled or not multi_ids:
                     raise RuntimeError("Dynamic mode requires Outbox and explicit RESERVIX_OUTBOX_CHANNEL_IDS")
-                if reminders_enabled or reconciliation_enabled or health_enabled or _flag("RESERVIX_MONITORING_ENABLED"):
-                    raise RuntimeError("Dynamic Outbox pilot does not support per-channel schedulers or monitoring yet")
+                if _flag("RESERVIX_MONITORING_ENABLED"):
+                    raise RuntimeError("Dynamic runtime does not support the static monitoring scheduler yet")
                 concurrency = parse_concurrency(os.getenv("RESERVIX_MULTI_CHANNEL_CONCURRENCY", "4"))
                 async with dynamic_channel_runtime(app=app, stop=stop, engine=engine,
                         session_factory=SessionLocal, channel_ids=multi_ids, concurrency=concurrency,
-                        force_text=_flag("RESERVIX_OUTBOX_FORCE_TEXT")):
+                        force_text=_flag("RESERVIX_OUTBOX_FORCE_TEXT"), health=health_enabled,
+                        reminders=reminders_enabled, reconciliation=reconciliation_enabled):
                     yield
                 return
             if _flag("RESERVIX_MONITORING_ENABLED"):
@@ -329,7 +330,7 @@ def create_app() -> FastAPI:
         except Exception:
             raise HTTPException(status_code=503, detail="Database unavailable") from None
         dynamic = getattr(app.state, "dynamic_channel_runtime", None)
-        if dynamic is not None and not dynamic.scan_ok:
+        if dynamic is not None and not dynamic.all_scans_ok():
             raise HTTPException(status_code=503, detail="Channel discovery unavailable")
         task = app.state.worker_task
         if app.state.outbox_enabled and (task is None or task.done()):

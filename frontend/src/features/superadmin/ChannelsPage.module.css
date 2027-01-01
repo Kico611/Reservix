@@ -70,3 +70,11 @@
 .statusWarning { color:#ffc7c3; background:#2b1b1a; border:1px solid #68413d; padding:12px; border-radius:10px; overflow-wrap:anywhere; }
 .webhookConfirm { display:flex!important; align-items:flex-start; gap:10px; line-height:1.5; }
 .webhookConfirm input[type=checkbox] { width:20px!important; height:20px; flex:0 0 20px; margin:2px 0 0; accent-color:#4ade80; }
+
+/* Phase 4D scheduler rows */
+.schedulerRows { display:grid; gap:6px; padding-top:8px; border-top:1px solid #26372c; }
+.schedulerRow { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; min-width:0; }
+.schedulerRow > div { min-width:0; display:grid; gap:2px; }
+.schedulerRow strong { font-size:12px; overflow-wrap:anywhere; }
+.schedulerRow small { color:#a2b3a7; font-size:11px; overflow-wrap:anywhere; }
+.schedulerRow > span { flex-shrink:0; max-width:53%; white-space:normal; text-align:right; }

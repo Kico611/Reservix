@@ -56,6 +56,23 @@ def create_platform_channels_router(service, *, origins):
                        and not task.done() and channel_id in runtime.ids)
         return await invoke(service.set_status, request, channel_id, runtime_allowed=allowed, **body)
 
+    @router.post('/{channel_id}/edit-draft')
+    async def edit_draft(channel_id: UUID, request: Request):
+        require_origin(request, origins)
+        body = await read_payload(request, ('version', 'name', 'phone_number', 'provider_channel_id', 'channel_type'))
+        return await invoke(service.change_draft, request, channel_id, **body)
+
+    @router.post('/{channel_id}/delete-draft')
+    async def delete_draft(channel_id: UUID, request: Request):
+        require_origin(request, origins)
+        body = await read_payload(request, ('version',))
+        runtime = getattr(request.app.state, 'dynamic_channel_runtime', None)
+        # Avoid leaving a missing UUID in the live supervisor allowlist.
+        # Service performs authorization even if the channel is allowlisted.
+        if runtime is not None and channel_id in runtime.ids:
+            return await invoke(service.change_draft, request, channel_id, delete=True, runtime_allowed=True, **body)
+        return await invoke(service.change_draft, request, channel_id, delete=True, **body)
+
     @router.post('/{channel_id}/link')
     async def link(channel_id: UUID, request: Request):
         require_origin(request, origins)

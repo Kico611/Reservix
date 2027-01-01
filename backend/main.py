@@ -16,6 +16,8 @@ from api.auth.account_router import create_account_router
 from api.admin.workspace_router import create_workspace_router
 from api.admin.platform_salons_router import create_platform_salons_router
 from api.admin.platform_accounts_router import create_platform_accounts_router
+from api.admin.platform_channels_router import create_platform_channels_router
+from services.postgres.admin.platform_channels import PlatformChannelService
 from services.postgres.admin.platform_accounts import PlatformAccountService
 from services.postgres.admin.platform_salons import PlatformSalonService
 from api.admin.dashboard_router import create_dashboard_router
@@ -46,6 +48,7 @@ from integrations.whatsapp.v2.provider_factory import WhatsAppProviderFactory
 from integrations.whatsapp.v2.webhook_auth import WebhookAuthenticator
 from services.postgres.messaging.conversation_message_handler import ConversationMessageHandler
 from services.postgres.runtime.outbox_worker import OutboxWorker
+from services.postgres.runtime.dynamic_channel_runtime import dynamic_channel_runtime
 from services.postgres.runtime.reminder_scheduler import ReminderScheduler
 from services.postgres.runtime.reconciliation_scheduler import ReconciliationScheduler
 from services.postgres.runtime.health_scheduler import HealthScheduler
@@ -117,6 +120,7 @@ def create_app() -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         setup_logging(LOG_LEVEL)
+        app.state.dynamic_channel_runtime = None
         app.state.outbox_enabled = False
         app.state.worker_task = None
         app.state.reminder_task = None
@@ -161,6 +165,17 @@ def create_app() -> FastAPI:
             if health_enabled:
                 await run_in_threadpool(_check_health_scheduler_database)
             multi_ids = parse_channel_ids(os.getenv("RESERVIX_OUTBOX_CHANNEL_IDS")) if enabled or health_enabled else ()
+            if _flag("RESERVIX_DYNAMIC_CHANNELS_ENABLED"):
+                if not enabled or not multi_ids:
+                    raise RuntimeError("Dynamic mode requires Outbox and explicit RESERVIX_OUTBOX_CHANNEL_IDS")
+                if reminders_enabled or reconciliation_enabled or health_enabled or _flag("RESERVIX_MONITORING_ENABLED"):
+                    raise RuntimeError("Dynamic Outbox pilot does not support per-channel schedulers or monitoring yet")
+                concurrency = parse_concurrency(os.getenv("RESERVIX_MULTI_CHANNEL_CONCURRENCY", "4"))
+                async with dynamic_channel_runtime(app=app, stop=stop, engine=engine,
+                        session_factory=SessionLocal, channel_ids=multi_ids, concurrency=concurrency,
+                        force_text=_flag("RESERVIX_OUTBOX_FORCE_TEXT")):
+                    yield
+                return
             if _flag("RESERVIX_MONITORING_ENABLED"):
                 monitor_ids = multi_ids or ((UUID(os.environ["RESERVIX_OUTBOX_CHANNEL_ID"]),) if enabled or health_enabled else ())
                 monitor = MonitoringScheduler(session_factory=SessionLocal, channel_ids=monitor_ids,
@@ -293,6 +308,7 @@ def create_app() -> FastAPI:
     app.include_router(create_workspace_router(WorkspaceService(SessionLocal)))
     app.include_router(create_platform_salons_router(PlatformSalonService(SessionLocal), origins=auth_origins))
     app.include_router(create_platform_accounts_router(PlatformAccountService(SessionLocal), origins=auth_origins))
+    app.include_router(create_platform_channels_router(PlatformChannelService(SessionLocal), origins=auth_origins))
     app.include_router(create_dashboard_router(DashboardService(SessionLocal)))
     app.include_router(create_calendar_router(CalendarService(SessionLocal), origins=auth_origins))
     app.include_router(create_employee_router(EmployeeAdminService(SessionLocal), origins=auth_origins))
@@ -312,6 +328,9 @@ def create_app() -> FastAPI:
             await run_in_threadpool(_check_database)
         except Exception:
             raise HTTPException(status_code=503, detail="Database unavailable") from None
+        dynamic = getattr(app.state, "dynamic_channel_runtime", None)
+        if dynamic is not None and not dynamic.scan_ok:
+            raise HTTPException(status_code=503, detail="Channel discovery unavailable")
         task = app.state.worker_task
         if app.state.outbox_enabled and (task is None or task.done()):
             raise HTTPException(status_code=503, detail="Outbox worker unavailable")

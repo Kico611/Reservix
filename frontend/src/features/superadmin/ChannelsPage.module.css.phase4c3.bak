@@ -1,0 +1,65 @@
+/* Scoped to WhatsApp channel management; no changes to accounts or global styles. */
+.summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.metric{display:grid;gap:6px;padding:14px;background:#0c1510;border:1px solid #2a3b30;border-radius:12px;min-width:0}
+.metric span{font-size:12px;color:#a2b3a7}.metric strong{font-size:25px;font-variant-numeric:tabular-nums;line-height:1.1;color:#edf5ef}
+.channelGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:16px;align-items:start}
+.channelCard{display:grid;gap:16px;padding:18px;background:#0c1510;border:1px solid #2a3b30;border-radius:14px;min-width:0}
+.channelHead{display:flex;align-items:flex-start;gap:12px;min-width:0}.channelIcon{display:grid;place-items:center;flex:0 0 42px;height:42px;border-radius:12px;background:#183326;color:#4ade80}.channelIcon svg{width:23px;height:23px}.identity{flex:1;min-width:0;display:grid;gap:5px}.identity h3{font-size:16px;line-height:1.35}.identity .phone{font-size:14px;color:#cbd9cf;font-variant-numeric:tabular-nums}.tags{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.tag{border:1px solid #344a3b;padding:3px 8px;border-radius:6px;color:#c2d0c6;font-size:11px;font-weight:650}.state{display:inline-flex;align-items:center;gap:6px;flex-shrink:0;font-size:12px;font-weight:650;border-radius:6px;padding:4px 8px;background:#253027;color:#b9c7bd}.state::before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor}.good{color:#79e4a0!important;background:#173225}.warn{color:#f5c579!important;background:#352b1b}.bad{color:#ffc0b7!important;background:#35201e}.neutral{color:#b2c0b7!important;background:#202b24}
+.section{display:grid;gap:10px;border-top:1px solid #26372c;padding-top:14px;min-width:0}.sectionHeading{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px}.salonRows{display:grid;gap:6px}.salonRow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px;background:#141f18;border-radius:9px}.salonRow div{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}.salonRow strong{font-size:13px}.salonRow small{color:#a2b3a7;font-size:12px}.salonRow .state{font-size:10px}.empty{padding:12px;border:1px dashed #344a3b;border-radius:9px}.cardActions{display:flex;flex-wrap:wrap;gap:8px}.cardActions button{flex:1}.cardActions .primary{flex:1}.runtime{display:grid;gap:6px;background:#141f18;border-radius:10px;padding:12px}.runtime strong{font-size:13px}.runtime p{font-size:12px}.diagnostic{display:grid;gap:12px;min-width:0}.checkHeader{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:12px;border-radius:10px;flex-wrap:wrap}.checkHeader strong{font-size:13px}.checkHeader span{font-size:12px;font-variant-numeric:tabular-nums}.progress{height:4px;border-radius:8px;background:#2c3a30;overflow:hidden}.progress span{display:block;height:100%;background:#4ade80;border-radius:8px}.checkGroup{display:grid;gap:0}.checkGroup h4{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#a2b3a7;margin:0 0 6px}.checkRow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid #223229;min-width:0}.checkRow:last-child{border-bottom:0}.checkRow>span:first-child{font-size:13px;overflow-wrap:anywhere}.result{font-size:11px;border-radius:6px;padding:5px 7px;text-align:right;max-width:55%;overflow-wrap:anywhere}.note{padding:10px 12px;background:#17231b;border-left:2px solid #526a58;border-radius:6px;line-height:1.5}.setup{min-width:0;border:1px solid #2a3b30;border-radius:10px;padding:10px 12px}.setup summary{padding:0!important;font-size:13px}.setupBody{display:grid;gap:9px;padding-top:12px}.setupBody code{display:block;padding:8px;background:#09110d;border:1px solid #26372c;border-radius:6px;color:#c7e2cf;overflow-wrap:anywhere;white-space:normal;font-size:11px;user-select:all}.setupBody span{font-size:12px;color:#a2b3a7}.setupBody div{display:grid;gap:4px}.hint{font-size:12px!important;color:#a2b3a7}
+@media(max-width:600px){.summary{gap:6px}.metric{padding:10px}.metric strong{font-size:20px}.metric span{font-size:11px}.channelCard{padding:12px;gap:12px}.channelHead{gap:8px;flex-wrap:wrap}.channelIcon{flex-basis:36px;height:36px}.channelHead .identity{min-width:130px}.cardActions{flex-direction:column}.cardActions button{width:100%}}
+
+/* Reservix channel management mobile refinement */
+@media(max-width:800px) {
+  .mobilePage.mobilePage { gap:12px; width:100%; min-width:0; }
+  .channelPanel.channelPanel { padding:0; gap:14px; background:transparent; border:0; border-radius:0; min-width:0; }
+  .toolbar.toolbar { display:grid; grid-template-columns:minmax(0,1fr); align-items:start; gap:12px; }
+  .toolbar h2 { font-size:19px; line-height:1.35; }
+  .toolbar > div:last-child { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px; width:100%; }
+  .channelFilters.channelFilters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; align-items:end; }
+  .channelFilters label:first-child { grid-column:1/-1; min-width:0; }
+  .channelFilters label { min-width:0; }
+  .channelFilters input,.channelFilters select { width:100%; min-width:0; }
+  .summary { grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
+  .metric { padding:10px 8px; gap:6px; align-content:start; }
+  .metric span { font-size:11px; line-height:1.35; overflow-wrap:anywhere; }
+  .metric strong { font-size:23px; }
+  .channelGrid { grid-template-columns:minmax(0,1fr); gap:12px; }
+  .channelCard { padding:14px; gap:14px; }
+  .channelHead { display:grid; grid-template-columns:36px minmax(0,1fr); align-items:start; gap:8px 10px; }
+  .channelIcon { width:36px; height:36px; border-radius:10px; }
+  .channelHead .identity { min-width:0; gap:5px; }
+  .identity h3 { font-size:16px; overflow-wrap:anywhere; }
+  .identity .phone { font-size:13px; overflow-wrap:anywhere; }
+  .channelHead > .state { grid-column:2; justify-self:start; max-width:100%; white-space:normal; }
+  .tag { font-size:11px; padding:3px 6px; max-width:100%; overflow-wrap:anywhere; }
+  .section { gap:9px; padding-top:12px; }
+  .sectionHeading { font-size:14px; }
+  .salonRow { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; align-items:start; }
+  .salonRow .state { white-space:normal; }
+  .cardActions { display:grid; grid-template-columns:minmax(0,1fr); }
+  .cardActions button { min-width:0; min-height:44px; width:100%; white-space:normal; }
+  .runtime { padding:12px; min-width:0; }
+  .runtime .state { max-width:100%; white-space:normal; overflow-wrap:anywhere; }
+  .diagnostic { gap:10px; }
+  .checkHeader { padding:12px; gap:6px; }
+  .checkHeader strong { flex:1 1 100%; font-size:14px; }
+  .checkGroup h4 { font-size:11px; line-height:1.4; }
+  .checkRow { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr); align-items:center; gap:8px; padding:10px 0; }
+  .checkRow > span { min-width:0; }
+  .result { max-width:100%; justify-self:end; font-size:11px; line-height:1.4; overflow-wrap:anywhere; white-space:normal; }
+  .note { font-size:12px; padding:10px; }
+  .setup { padding:10px; }
+  .setupBody { min-width:0; }
+  .setupBody code { font-size:11px; overflow-wrap:anywhere; word-break:break-word; }
+  .channelDialog.channelDialog { position:fixed; inset:auto 0 0; margin:0 auto; width:100%; max-width:min(520px,100%); max-height:88vh; max-height:88dvh; border-radius:18px 18px 0 0; border-bottom:0; padding:18px max(14px,env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left)); overscroll-behavior:contain; }
+  .channelDialog h2 { font-size:20px; line-height:1.3; }
+  .channelDialog form { min-width:0; }
+  .channelDialog form > div:last-child { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
+  .channelDialog form > div:last-child button { width:100%; min-height:46px; white-space:normal; }
+}
+@media(max-width:360px) {
+  .channelCard { padding:11px; }
+  .metric { padding:8px 6px; }
+  .checkRow { grid-template-columns:minmax(0,1fr); gap:5px; }
+  .result { justify-self:start; text-align:left; }
+}

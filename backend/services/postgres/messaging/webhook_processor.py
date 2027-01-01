@@ -3,6 +3,7 @@ from typing import Callable
 from uuid import UUID
 
 from sqlalchemy.orm import Session
+from core.platform_lifecycle_lock import lifecycle_shared
 
 from integrations.whatsapp.v2.contracts import (
     ChannelConfig,
@@ -127,6 +128,8 @@ class WebhookProcessor:
 
         with self.session_factory.begin() as session:
 
+            # Fence status transitions before reading channel availability.
+            lifecycle_shared(session, 'channel', channel.id)
             current_channel = self._load_channel(
                 session,
                 channel.id

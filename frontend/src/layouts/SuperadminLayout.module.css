@@ -13,3 +13,16 @@
   .platform .groupLabel { display:none; }
   .platform .quickLinks { grid-template-columns:minmax(0,1fr); }
 }
+
+/* Reservix Superadmin mobile bottom navigation */
+@media(max-width:800px) {
+  .mobilePlatform { grid-template-columns:minmax(0,1fr); grid-template-rows:auto 1fr; }
+  .mobilePlatform > aside { padding:12px max(14px,env(safe-area-inset-right)) 12px max(14px,env(safe-area-inset-left)); gap:0; }
+  .mobilePlatform > aside img { width:116px; }
+  .mobilePlatform header { min-height:54px; padding:9px 14px; }
+  .mobilePlatform main { min-width:0; padding:16px max(12px,env(safe-area-inset-right)) calc(104px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left)); gap:14px; }
+  .mobilePlatform main > * { min-width:0; }
+  .mobilePlatform main h1 { line-height:1.2; }
+  .mobilePlatform .quickLinks { gap:10px; }
+  .mobilePlatform .quickLink { padding:14px; gap:8px; }
+}

@@ -5,6 +5,7 @@ import SalonsPage from '../features/superadmin/SalonsPage';
 import AccountsPage from '../features/superadmin/AccountsPage';
 import ChannelsPage from '../features/superadmin/ChannelsPage';
 import PlatformDashboardPage from '../features/superadmin/PlatformDashboardPage';
+import {MonitoringPage, IncidentsPage} from '../features/superadmin/OperationsPages';
 import {WorkspaceContext} from '../features/workspace/WorkspaceContext';
 import {navigationFor} from '../features/workspace/workspacePolicy';
 import AdminIcon from './AdminIcon';
@@ -27,7 +28,7 @@ function Page({item, menu}) {
       <h1 className={shared.pageTitle}>{item.label}</h1>
       <p className={shared.muted}>{item.description}</p>
     </div>
-    {item.id === 'profile' ? <ProfilePage/> : item.id === 'tenants' ? <SalonsPage/> : item.id === 'accounts' ? <AccountsPage/> : item.id === 'channels' ? <ChannelsPage/> : item.id === 'dashboard' ? <PlatformDashboardPage/> : <section className={shared.panel}>
+    {item.id === 'profile' ? <ProfilePage/> : item.id === 'tenants' ? <SalonsPage/> : item.id === 'accounts' ? <AccountsPage/> : item.id === 'channels' ? <ChannelsPage/> : item.id === 'dashboard' ? <PlatformDashboardPage/> : item.id === 'monitoring' ? <MonitoringPage/> : item.id === 'incidents' ? <IncidentsPage/> : <section className={shared.panel}>
       <div className={shared.featureIcon}><AdminIcon name={item.icon}/></div>
       <span className={shared.eyebrow}>U PRIPREMI</span>
       <h2 className={shared.panelTitle}>Modul još nije dostupan</h2>

@@ -18,8 +18,10 @@ from api.admin.platform_salons_router import create_platform_salons_router
 from api.admin.platform_accounts_router import create_platform_accounts_router
 from api.admin.platform_channels_router import create_platform_channels_router
 from api.admin.platform_dashboard_router import create_platform_dashboard_router
+from api.admin.platform_monitoring_router import create_platform_monitoring_router
 from services.postgres.admin.platform_channels import PlatformChannelService
 from services.postgres.admin.platform_dashboard import PlatformDashboardService
+from services.postgres.admin.platform_monitoring import PlatformMonitoringService
 from services.postgres.admin.platform_accounts import PlatformAccountService
 from services.postgres.admin.platform_salons import PlatformSalonService
 from api.admin.dashboard_router import create_dashboard_router
@@ -136,6 +138,7 @@ def create_app() -> FastAPI:
         app.state.appointment_completion_enabled = False
         app.state.maintenance_enabled = False
         app.state.monitoring_task = None
+        app.state.monitoring_channel_ids = ()
         app.state.monitoring_enabled = False
         stop = asyncio.Event()
         try:
@@ -170,17 +173,24 @@ def create_app() -> FastAPI:
             if _flag("RESERVIX_DYNAMIC_CHANNELS_ENABLED"):
                 if not enabled or not multi_ids:
                     raise RuntimeError("Dynamic mode requires Outbox and explicit RESERVIX_OUTBOX_CHANNEL_IDS")
-                if _flag("RESERVIX_MONITORING_ENABLED"):
-                    raise RuntimeError("Dynamic runtime does not support the static monitoring scheduler yet")
                 concurrency = parse_concurrency(os.getenv("RESERVIX_MULTI_CHANNEL_CONCURRENCY", "4"))
                 async with dynamic_channel_runtime(app=app, stop=stop, engine=engine,
                         session_factory=SessionLocal, channel_ids=multi_ids, concurrency=concurrency,
                         force_text=_flag("RESERVIX_OUTBOX_FORCE_TEXT"), health=health_enabled,
                         reminders=reminders_enabled, reconciliation=reconciliation_enabled):
+                    # Reservix dynamic operational monitor
+                    if _flag("RESERVIX_MONITORING_ENABLED"):
+                        monitor = MonitoringScheduler(session_factory=SessionLocal, channel_ids=multi_ids,
+                            health=health_enabled, outbox=enabled, maintenance=maintenance_enabled)
+                        await run_in_threadpool(monitor.validate_startup)
+                        app.state.monitoring_channel_ids = multi_ids
+                        app.state.monitoring_task = asyncio.create_task(monitor.run_forever(stop), name="reservix-monitoring")
+                        app.state.monitoring_enabled = True
                     yield
                 return
             if _flag("RESERVIX_MONITORING_ENABLED"):
                 monitor_ids = multi_ids or ((UUID(os.environ["RESERVIX_OUTBOX_CHANNEL_ID"]),) if enabled or health_enabled else ())
+                app.state.monitoring_channel_ids = monitor_ids
                 monitor = MonitoringScheduler(session_factory=SessionLocal, channel_ids=monitor_ids,
                     health=health_enabled, outbox=enabled, maintenance=maintenance_enabled)
                 await run_in_threadpool(monitor.validate_startup)
@@ -313,6 +323,7 @@ def create_app() -> FastAPI:
     app.include_router(create_platform_accounts_router(PlatformAccountService(SessionLocal), origins=auth_origins))
     app.include_router(create_platform_channels_router(PlatformChannelService(SessionLocal), origins=auth_origins))
     app.include_router(create_platform_dashboard_router(PlatformDashboardService(SessionLocal)))
+    app.include_router(create_platform_monitoring_router(PlatformMonitoringService(SessionLocal)))
     app.include_router(create_dashboard_router(DashboardService(SessionLocal)))
     app.include_router(create_calendar_router(CalendarService(SessionLocal), origins=auth_origins))
     app.include_router(create_employee_router(EmployeeAdminService(SessionLocal), origins=auth_origins))

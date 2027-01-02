@@ -37,3 +37,11 @@ htmlcov/
 /backend/load_smoke.json
 /backend/load_report.json
 /backend/stress_report.json
+
+# Reservix production secrets and local installer backups
+/.reservix-install-backups/
+/install_*.py
+*.bak
+*.bak.*
+/deploy/production.env
+/deploy/secrets/

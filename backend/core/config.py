@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 
 from dotenv import load_dotenv
+from core.runtime_environment import validate_database_url
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -21,4 +22,5 @@ def get_database_url() -> str:
     database_url = os.getenv("DATABASE_URL")
     if not database_url:
         raise ValueError("DATABASE_URL is not configured")
+    validate_database_url(database_url)
     return database_url

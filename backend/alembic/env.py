@@ -5,6 +5,7 @@ from sqlalchemy import pool
 from alembic import context
 
 from core.config import get_database_url
+from core.runtime_environment import is_production, require_production_database
 from core.database import Base
 import models
 
@@ -71,6 +72,10 @@ def run_migrations_online() -> None:
     )
 
     with connectable.connect() as connection:
+        if is_production():
+            require_production_database(connection)
+            # SQLAlchemy autobegins on SELECT; Alembic must own the migration transaction.
+            connection.rollback()
         context.configure(
             connection=connection, target_metadata=target_metadata
         )

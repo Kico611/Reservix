@@ -202,14 +202,13 @@ async def dynamic_channel_runtime(*, app, stop, engine, session_factory, channel
     from integrations.whatsapp.v2.gateway import WhatsAppGateway
     from integrations.whatsapp.v2.provider_factory import WhatsAppProviderFactory
     from services.postgres.runtime.outbox_worker import OutboxWorker
-    # Keep the local development guard and a single supervisor per database.
-    if engine.url.get_backend_name() != 'postgresql' or engine.url.host not in {'localhost','127.0.0.1','::1'}:
-        raise RuntimeError('Dynamic mode requires local PostgreSQL')
+    from core.runtime_environment import require_runtime_url, require_runtime_database
+    # Explicit development/production guard and single supervisor per database.
+    require_runtime_url(engine.url)
     # Dedicated session-level advisory lock; release explicitly before pooling.
     # It coordinates dynamic instances only; do not run static workers concurrently.
     with engine.connect() as guard:
-        if guard.scalar(text('SELECT current_database()')) != 'reservix_dev':
-            raise RuntimeError('Dynamic mode requires reservix_dev')
+        require_runtime_database(guard, engine.url)
         key = 58109071294036714
         if not guard.scalar(text('SELECT pg_try_advisory_lock(:key)'),{'key':key}):
             raise RuntimeError('Dynamic supervisor already running')

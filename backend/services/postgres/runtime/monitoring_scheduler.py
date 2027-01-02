@@ -6,7 +6,7 @@ from uuid import UUID
 from sqlalchemy import func, select, text
 from models.operational_alert import OperationalMonitorState
 from repositories.postgres.monitoring_repository import MonitoringRepository
-from services.postgres.runtime.maintenance_scheduler import require_local_database
+from services.postgres.runtime.maintenance_scheduler import require_scheduler_database
 
 logger = logging.getLogger(__name__)
 LOCK_KEY = 'reservix:operational-monitor:v1'
@@ -29,14 +29,14 @@ class MonitoringScheduler:
 
     def validate_startup(self):
         with self.session_factory.begin() as session:
-            require_local_database(session)
+            require_scheduler_database(session)
             if session.get(OperationalMonitorState, 1) is None:
                 raise RuntimeError('Monitoring migration required')
             session.execute(text('SELECT 1 FROM operational_alerts LIMIT 1'))
 
     def run_once(self):
         with self.session_factory.begin() as session:
-            require_local_database(session)
+            require_scheduler_database(session)
             session.execute(text("SET LOCAL statement_timeout = '15s'"))
             session.execute(text("SET LOCAL lock_timeout = '3s'"))
             if not session.scalar(select(func.pg_try_advisory_xact_lock(func.hashtextextended(LOCK_KEY, 0)))):

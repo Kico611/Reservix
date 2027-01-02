@@ -44,6 +44,8 @@ from services.postgres.admin.workspace_service import WorkspaceService
 from services.auth.account_service import AuthAccountService
 from services.auth.session_service import AuthSessionService
 from core.config import CORS_ORIGINS, LOG_LEVEL
+from core.runtime_environment import (is_production, validate_production_settings,
+    require_production_database, require_runtime_url, require_runtime_database)
 from core.logging_config import setup_logging
 from core.database import SessionLocal, engine
 from integrations.whatsapp.v2.credentials import EnvironmentCredentialResolver
@@ -82,6 +84,8 @@ def _check_database() -> None:
         actual = connection.execute(text("SELECT current_database()")).scalar_one()
         if not expected or actual != expected:
             raise RuntimeError("Unexpected PostgreSQL database")
+        if is_production():
+            require_production_database(connection)
         # Check that the required outbox table exists without changing data.
         connection.execute(text("SELECT 1 FROM outbound_messages LIMIT 1"))
         connection.execute(text("SELECT 1 FROM channel_circuits LIMIT 1"))
@@ -95,21 +99,17 @@ def _check_database() -> None:
 
 
 def _check_reconciliation_database() -> None:
-    if engine.url.host not in {"localhost", "127.0.0.1", "::1"}:
-        raise RuntimeError("Reconciliation requires the local development database")
+    require_runtime_url(engine.url)
     with engine.connect() as connection:
-        if connection.execute(text("SELECT current_database()")).scalar_one() != "reservix_dev":
-            raise RuntimeError("Reconciliation requires reservix_dev")
+        require_runtime_database(connection, engine.url)
         connection.execute(text("SELECT 1 FROM delivery_reconciliation_jobs LIMIT 1"))
         connection.execute(text("SELECT 1 FROM delivery_receipts LIMIT 1"))
 
 
 def _check_health_scheduler_database() -> None:
-    if engine.url.host not in {"localhost", "127.0.0.1", "::1"}:
-        raise RuntimeError("Health scheduler requires local database")
+    require_runtime_url(engine.url)
     with engine.connect() as connection:
-        if connection.execute(text("SELECT current_database()")).scalar_one() != "reservix_dev":
-            raise RuntimeError("Health scheduler requires reservix_dev")
+        require_runtime_database(connection, engine.url)
         connection.execute(text("SELECT 1 FROM channel_health_states LIMIT 1"))
         connection.execute(text("SELECT 1 FROM channel_health_schedules LIMIT 1"))
 
@@ -142,6 +142,7 @@ def create_app() -> FastAPI:
         app.state.monitoring_enabled = False
         stop = asyncio.Event()
         try:
+            validate_production_settings(engine.url)
             await run_in_threadpool(_check_database)
             if _flag("RESERVIX_AUTO_COMPLETE_ENABLED"):
                 completion = AppointmentCompletionScheduler(session_factory=SessionLocal)

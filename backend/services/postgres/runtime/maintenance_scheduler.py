@@ -4,6 +4,7 @@ import logging
 import math
 from sqlalchemy import func, select, text
 from core.maintenance_policy import BATCH_SIZE, validate_batch
+from core.runtime_environment import is_production, require_runtime_database
 from models.database_maintenance_state import DatabaseMaintenanceState
 from repositories.postgres.maintenance_repository import MaintenanceRepository
 
@@ -20,6 +21,13 @@ def require_local_database(session):
         raise RuntimeError("Maintenance requires reservix_dev")
 
 
+def require_scheduler_database(session):
+    if is_production():
+        require_runtime_database(session, session.get_bind().engine.url)
+    else:
+        require_local_database(session)
+
+
 class MaintenanceScheduler:
     def __init__(self, *, session_factory, poll_seconds=60.0, batch_size=BATCH_SIZE):
         validate_batch(batch_size)
@@ -31,13 +39,13 @@ class MaintenanceScheduler:
 
     def validate_startup(self):
         with self.session_factory.begin() as session:
-            require_local_database(session)
+            require_scheduler_database(session)
             if session.get(DatabaseMaintenanceState, 1) is None:
                 raise RuntimeError("Database maintenance migration required")
 
     def run_once(self):
         with self.session_factory.begin() as session:
-            require_local_database(session)
+            require_scheduler_database(session)
             session.execute(text("SET LOCAL statement_timeout = '15s'"))
             session.execute(text("SET LOCAL lock_timeout = '3s'"))
             acquired = session.scalar(select(func.pg_try_advisory_xact_lock(func.hashtextextended(LOCK_KEY, 0))))

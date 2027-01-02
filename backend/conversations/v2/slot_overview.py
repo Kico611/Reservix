@@ -67,7 +67,7 @@ def build_overview(slots, *, salon_name, employee_name, service_name, horizon_da
             lines += ['', format_body(visible), '',
                       '➡️ Napišite dan i vrijeme termina, npr. *ponedjeljak u 9* ili *sutra u 15:30*. Možete napisati i *sutra popodne*.']
         else:
-            lines += ['', f'U sljedećih {horizon_days} dana nema slobodnih termina.']
+            lines += ['', 'Nažalost, trenutno nema slobodnih termina. 😔\n']
         if truncated:
             lines.append('ℹ️ Zbog duljine poruke prikazan je samo dio dostupnih termina.')
         lines += ['🔄 Za aktualnu ponudu pošaljite *osvježi*.',

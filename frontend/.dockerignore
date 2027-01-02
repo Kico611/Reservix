@@ -8,6 +8,7 @@
 !public/
 !public/**
 !nginx.production.conf
+!nginx.security-headers.conf
 !Dockerfile.production
 **/.env
 **/.env.*

@@ -7,6 +7,7 @@ RUN npm run build && test -f dist/index.html && test -f dist/sw.js
 
 FROM nginx:1.28-alpine
 COPY nginx.production.conf /etc/nginx/nginx.conf
+COPY nginx.security-headers.conf /etc/nginx/reservix-security-headers.conf
 COPY --from=build /app/dist/ /usr/share/nginx/html/
 USER nginx
 EXPOSE 8080

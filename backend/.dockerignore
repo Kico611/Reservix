@@ -1,6 +1,7 @@
 # Deny by default; only runtime source and migration files are needed.
 **
 !requirements.txt
+!requirements.lock.txt
 !Dockerfile
 !alembic.ini
 !main.py

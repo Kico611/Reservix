@@ -1,0 +1,27 @@
+name: reservix-v2-perf
+services:
+  postgres:
+    image: postgres:17
+    restart: 'no'
+    environment:
+      POSTGRES_DB: reservix_dev
+      POSTGRES_USER: reservix_perf
+      POSTGRES_PASSWORD: ${RESERVIX_PERF_PASSWORD:?Use deploy/run_performance_suite.py}
+    ports:
+      - '127.0.0.1:55433:5432'
+    volumes:
+      - perf_data:/var/lib/postgresql/data
+      - ./deploy/postgres/performance-marker.sql:/docker-entrypoint-initdb.d/99-performance-marker.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U reservix_perf -d reservix_dev']
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    stop_grace_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '2'
+volumes:
+  perf_data: {}

@@ -1,4 +1,7 @@
 from core.webhook_security import strict_json_loads
+from core.webhook_runtime_policy import webhook_runtime_allows
+from core.runtime_environment import is_production
+from core.runtime_reliability import webhook_worker_ready
 
 from uuid import UUID
 
@@ -149,6 +152,10 @@ def create_webhook_v2_router(
                 detail="Unauthorized webhook"
             )
 
+        # Keep production ingress fenced even if the proxy is misconfigured.
+        if not webhook_runtime_allows(channel_id):
+            raise HTTPException(status_code=503, detail="Webhook runtime unavailable")
+
         channel = await run_in_threadpool(
             processor.get_channel,
             channel_id
@@ -214,6 +221,12 @@ def create_webhook_v2_router(
                 raise HTTPException(status_code=503, detail="Channel unavailable") from None
             return {"status": "ok", "processed": result.processed,
                     "duplicates": result.duplicates, "ignored": ignored}
+
+        # Status callbacks above can reconcile earlier sends independently.
+        # Do not accept new production conversations without a live worker.
+        if is_production() and not webhook_worker_ready(request.app.state, channel_id):
+            raise HTTPException(status_code=503, detail="Webhook worker unavailable",
+                                headers={"Retry-After": "3"})
 
         try:
             result = await run_in_threadpool(

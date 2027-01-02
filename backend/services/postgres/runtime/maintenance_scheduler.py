@@ -4,6 +4,7 @@ import logging
 import math
 from sqlalchemy import func, select, text
 from core.maintenance_policy import BATCH_SIZE, validate_batch
+from core.runtime_reliability import TickProgress
 from core.runtime_environment import is_production, require_runtime_database
 from models.database_maintenance_state import DatabaseMaintenanceState
 from repositories.postgres.maintenance_repository import MaintenanceRepository
@@ -34,6 +35,7 @@ class MaintenanceScheduler:
         if not math.isfinite(poll_seconds) or poll_seconds <= 0:
             raise ValueError("Invalid maintenance polling interval")
         self.session_factory = session_factory
+        self.progress = TickProgress()
         self.poll_seconds = poll_seconds
         self.batch_size = batch_size
 
@@ -73,6 +75,7 @@ class MaintenanceScheduler:
         while not stop.is_set():
             try:
                 counts = await asyncio.to_thread(self.run_once)
+                self.progress.success()
                 if counts is not None:
                     logger.info("Database maintenance completed sessions=%s buckets=%s expired=%s auth_sessions=%s setups=%s",
                                 counts.sessions_deleted, counts.buckets_deleted, counts.messages_expired,

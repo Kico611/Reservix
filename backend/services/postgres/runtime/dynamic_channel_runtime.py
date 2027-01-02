@@ -3,9 +3,11 @@ Only one application process may use this mode. Existing static mode is unchange
 """
 import asyncio
 import logging
+import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from dataclasses import dataclass
+from services.postgres.runtime.dynamic_supervisor_lease import SupervisorLease, owns_lock
 
 logger = logging.getLogger(__name__)
 
@@ -22,7 +24,11 @@ class RunningJob:
 
 
 class DynamicSupervisor:
-    def __init__(self, ids, load, worker_factory, *, concurrency=4, scan_seconds=3, kind='outbox'):
+    def __init__(self, ids, load, worker_factory, *, concurrency=4, scan_seconds=3, kind='outbox', lease=None, clock=time.monotonic):
+        self.lease = lease
+        self.clock = clock
+        self.last_scan_at = None
+        self.last_tick_mono = {}
         self.kind = kind
         self.siblings = {}
         if not ids or len(set(ids)) != len(ids) or len(ids) > 100:
@@ -47,22 +53,42 @@ class DynamicSupervisor:
                     for original in group.ids if str(original) == cid}
         return result
 
+    def admission_ok(self):
+        return self.lease is None or self.lease.valid()
+
+    def tick_fresh(self, cid):
+        last = self.last_tick_mono.get(cid)
+        return last is not None and self.clock() - last < 180.0
+
+    def scan_fresh(self):
+        return (self.scan_ok and self.last_scan_at is not None
+                and self.clock() - self.last_scan_at < max(30.0, 3 * self.scan_seconds))
+
     def all_scans_ok(self):
-        return self.scan_ok and all(group.scan_ok for group in self.siblings.values())
+        return self.admission_ok() and self.scan_ok and all(group.scan_ok for group in self.siblings.values())
+
+    def fence_jobs(self):
+        self.scan_ok = False
+        for cid, job in self.jobs.items():
+            job.stop.set()
+            self.state(cid, 'stopping')
 
     def state(self, cid, status, *, reset=False):
+        if reset:
+            self.last_tick_mono.pop(cid, None)
         last = None if reset else self.states[cid]['last_tick_at']
         self.states[cid] = {'status':status,'last_tick_at':last}
 
     async def _run(self, cid, worker, stop):
-        while not stop.is_set():
+        while not stop.is_set() and self.admission_ok():
             worked = False
             try:
                 async with self.capacity:
-                    if stop.is_set():
+                    if stop.is_set() or not self.admission_ok():
                         break
                     worked = await worker.run_once()
                 if not stop.is_set():
+                    self.last_tick_mono[cid] = self.clock()
                     self.states[cid] = {'status':'running','last_tick_at':timestamp()}
             except Exception:
                 if not stop.is_set():
@@ -77,15 +103,26 @@ class DynamicSupervisor:
                     pass
 
     async def reconcile(self):
+        if not self.admission_ok():
+            self.fence_jobs()
+            return
         try:
+            started = self.clock()
             desired = await asyncio.to_thread(self.load)
+            self.last_scan_at = started
             self.scan_ok = True
         except Exception:
             # Do not continue claiming indefinitely after a failed discovery.
             self.scan_ok = False
             desired = {cid:('discovery_error',None) for cid in self.ids}
             logger.error('Dynamic channel discovery failed')
+        if not self.admission_ok():
+            self.fence_jobs()
+            return
         for cid in self.ids:
+            if not self.admission_ok():
+                self.fence_jobs()
+                return
             status, fingerprint = desired.get(cid, ('not_found',None))
             job = self.jobs.get(cid)
             if job is not None and (status != 'eligible' or fingerprint != job.fingerprint or job.task.done()):
@@ -130,7 +167,15 @@ class DynamicSupervisor:
     async def run(self, stop):
         try:
             while not stop.is_set():
+                if not self.admission_ok():
+                    logger.error('Dynamic supervisor lease expired; restart required')
+                    stop.set()
+                    break
                 await self.reconcile()
+                if not self.admission_ok():
+                    logger.error('Dynamic supervisor lease expired; restart required')
+                    stop.set()
+                    break
                 try:
                     await asyncio.wait_for(stop.wait(),timeout=self.scan_seconds)
                 except TimeoutError:
@@ -186,7 +231,7 @@ class PeriodicTick:
 def attach_scheduler(primary, name, factory, *, reminders_only=False, session_factory):
     group = DynamicSupervisor(primary.ids,
         lambda: discover(session_factory, primary.ids, reminders_only=reminders_only),
-        factory, kind=name, scan_seconds=primary.scan_seconds)
+        factory, kind=name, scan_seconds=primary.scan_seconds, lease=primary.lease)
     # One shared limit for all jobs, not one limit per scheduler.
     group.capacity = primary.capacity
     primary.siblings[name] = group
@@ -205,15 +250,19 @@ async def dynamic_channel_runtime(*, app, stop, engine, session_factory, channel
     from core.runtime_environment import require_runtime_url, require_runtime_database
     # Explicit development/production guard and single supervisor per database.
     require_runtime_url(engine.url)
-    # Dedicated session-level advisory lock; release explicitly before pooling.
-    # It coordinates dynamic instances only; do not run static workers concurrently.
+    # Dedicated session-level advisory lock; never return its physical session
+    # to the pool. It coordinates dynamic instances only.
     with engine.connect() as guard:
-        require_runtime_database(guard, engine.url)
-        key = 58109071294036714
-        if not guard.scalar(text('SELECT pg_try_advisory_lock(:key)'),{'key':key}):
-            raise RuntimeError('Dynamic supervisor already running')
-        guard.commit()
         try:
+            require_runtime_database(guard, engine.url)
+            key = 58109071294036714
+            if not guard.scalar(text('SELECT pg_try_advisory_lock(:key)'),{'key':key}):
+                raise RuntimeError('Dynamic supervisor already running')
+            pid = guard.scalar(text('SELECT pg_backend_pid()'))
+            lease = SupervisorLease()
+            started_at = lease.clock()
+            if not owns_lock(guard, key, pid) or not lease.confirm(started_at):
+                raise RuntimeError('Dynamic supervisor lock unavailable')
             if reminders:
                 guard.execute(text('SELECT 1 FROM salon_reminder_settings LIMIT 1'))
                 guard.execute(text('SELECT 1 FROM appointment_reminders LIMIT 1'))
@@ -224,7 +273,7 @@ async def dynamic_channel_runtime(*, app, stop, engine, session_factory, channel
                 def factory(cid):
                     return OutboxWorker(session_factory=session_factory,gateway=gateway,channel_id=cid,
                                         retry_http_429=False,force_text=force_text)
-                supervisor = DynamicSupervisor(channel_ids,lambda:discover(session_factory,channel_ids),factory,concurrency=concurrency)
+                supervisor = DynamicSupervisor(channel_ids,lambda:discover(session_factory,channel_ids),factory,concurrency=concurrency,lease=lease)
                 if health:
                     from services.postgres.runtime.health_scheduler import HealthScheduler
                     attach_scheduler(supervisor, 'health', lambda cid: PeriodicTick(
@@ -248,6 +297,8 @@ async def dynamic_channel_runtime(*, app, stop, engine, session_factory, channel
                 entries += [(name, group, *attrs[name]) for name, group in supervisor.siblings.items()]
                 tasks = []
                 try:
+                    tasks.append(asyncio.create_task(lease.watch(stop, lambda: owns_lock(guard, key, pid)),
+                                                     name='reservix-supervisor-lock-watchdog'))
                     for name, group, task_attr, flag_attr in entries:
                         task = asyncio.create_task(group.run(stop), name=f'reservix-dynamic-{name}')
                         tasks.append(task)
@@ -267,8 +318,6 @@ async def dynamic_channel_runtime(*, app, stop, engine, session_factory, channel
                         setattr(app.state, flag_attr, False)
                     app.state.dynamic_channel_runtime = None
         finally:
-            try:
-                guard.execute(text('SELECT pg_advisory_unlock(:key)'),{'key':key})
-                guard.commit()
-            except Exception:
-                guard.invalidate()
+            # Closing the original physical session releases the advisory lock.
+            # Never reconnect a lost guard to execute an unlock on a new session.
+            guard.invalidate()

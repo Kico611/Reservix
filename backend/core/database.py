@@ -2,6 +2,7 @@ from sqlalchemy import create_engine, MetaData
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 from core.config import get_database_url
+from core.runtime_reliability import database_engine_options
 
 
 NAMING_CONVENTION = {
@@ -25,7 +26,7 @@ engine = create_engine(
     hide_parameters=True,  # Do not print bound customer data in SQLAlchemy errors.
     pool_size=5,
     max_overflow=10,
-    pool_timeout=30
+    **database_engine_options()
 )
 
 

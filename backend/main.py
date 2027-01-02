@@ -47,6 +47,7 @@ from core.config import CORS_ORIGINS, LOG_LEVEL
 from core.runtime_environment import (is_production, validate_production_settings,
     require_production_database, require_runtime_url, require_runtime_database)
 from core.logging_config import setup_logging
+from core.runtime_reliability import require_current_schema, supervisor_scans_fresh
 from core.database import SessionLocal, engine
 from integrations.whatsapp.v2.credentials import EnvironmentCredentialResolver
 from integrations.whatsapp.v2.gateway import WhatsAppGateway
@@ -86,6 +87,7 @@ def _check_database() -> None:
             raise RuntimeError("Unexpected PostgreSQL database")
         if is_production():
             require_production_database(connection)
+            require_current_schema(connection)
         # Check that the required outbox table exists without changing data.
         connection.execute(text("SELECT 1 FROM outbound_messages LIMIT 1"))
         connection.execute(text("SELECT 1 FROM channel_circuits LIMIT 1"))
@@ -140,6 +142,7 @@ def create_app() -> FastAPI:
         app.state.monitoring_task = None
         app.state.monitoring_channel_ids = ()
         app.state.monitoring_enabled = False
+        app.state.runtime_progress = {}
         stop = asyncio.Event()
         try:
             validate_production_settings(engine.url)
@@ -147,6 +150,7 @@ def create_app() -> FastAPI:
             if _flag("RESERVIX_AUTO_COMPLETE_ENABLED"):
                 completion = AppointmentCompletionScheduler(session_factory=SessionLocal)
                 await run_in_threadpool(completion.validate_startup)
+                app.state.runtime_progress["appointment completion"] = completion.progress
                 app.state.appointment_completion_task = asyncio.create_task(
                     completion.run_forever(stop), name="reservix-appointment-completion")
                 app.state.appointment_completion_enabled = True
@@ -154,6 +158,7 @@ def create_app() -> FastAPI:
             if maintenance_enabled:
                 maintenance = MaintenanceScheduler(session_factory=SessionLocal)
                 await run_in_threadpool(maintenance.validate_startup)
+                app.state.runtime_progress["maintenance"] = maintenance.progress
                 app.state.maintenance_task = asyncio.create_task(
                     maintenance.run_forever(stop), name="reservix-maintenance",
                 )
@@ -184,6 +189,7 @@ def create_app() -> FastAPI:
                         monitor = MonitoringScheduler(session_factory=SessionLocal, channel_ids=multi_ids,
                             health=health_enabled, outbox=enabled, maintenance=maintenance_enabled)
                         await run_in_threadpool(monitor.validate_startup)
+                        app.state.runtime_progress["monitoring"] = monitor.progress
                         app.state.monitoring_channel_ids = multi_ids
                         app.state.monitoring_task = asyncio.create_task(monitor.run_forever(stop), name="reservix-monitoring")
                         app.state.monitoring_enabled = True
@@ -195,6 +201,7 @@ def create_app() -> FastAPI:
                 monitor = MonitoringScheduler(session_factory=SessionLocal, channel_ids=monitor_ids,
                     health=health_enabled, outbox=enabled, maintenance=maintenance_enabled)
                 await run_in_threadpool(monitor.validate_startup)
+                app.state.runtime_progress["monitoring"] = monitor.progress
                 app.state.monitoring_task = asyncio.create_task(monitor.run_forever(stop), name="reservix-monitoring")
                 app.state.monitoring_enabled = True
             if multi_ids:
@@ -347,6 +354,11 @@ def create_app() -> FastAPI:
         dynamic = getattr(app.state, "dynamic_channel_runtime", None)
         if dynamic is not None and not dynamic.all_scans_ok():
             raise HTTPException(status_code=503, detail="Channel discovery unavailable")
+        if is_production():
+            if dynamic is not None and not supervisor_scans_fresh(dynamic):
+                raise HTTPException(status_code=503, detail="Channel discovery stale")
+            if any(not progress.healthy() for progress in app.state.runtime_progress.values()):
+                raise HTTPException(status_code=503, detail="Scheduler progress stale")
         task = app.state.worker_task
         if app.state.outbox_enabled and (task is None or task.done()):
             raise HTTPException(status_code=503, detail="Outbox worker unavailable")

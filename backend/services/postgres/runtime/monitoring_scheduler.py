@@ -5,6 +5,7 @@ import math
 from uuid import UUID
 from sqlalchemy import func, select, text
 from models.operational_alert import OperationalMonitorState
+from core.runtime_reliability import TickProgress
 from repositories.postgres.monitoring_repository import MonitoringRepository
 from services.postgres.runtime.maintenance_scheduler import require_scheduler_database
 
@@ -21,6 +22,7 @@ class MonitoringScheduler:
         if not math.isfinite(poll_seconds) or poll_seconds <= 0:
             raise ValueError('Invalid monitoring polling interval')
         self.session_factory = session_factory
+        self.progress = TickProgress()
         self.channel_ids = ids
         self.health = health
         self.outbox = outbox
@@ -54,7 +56,8 @@ class MonitoringScheduler:
     async def run_forever(self, stop: asyncio.Event):
         while not stop.is_set():
             try:
-                await asyncio.to_thread(self.run_once)
+                if await asyncio.to_thread(self.run_once):
+                    self.progress.success()
             except Exception:
                 # Database outages cannot be persisted in the unavailable database.
                 logger.error('Operational monitoring tick failed; retry on next poll')

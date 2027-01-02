@@ -2,6 +2,7 @@
 import asyncio
 import logging
 from sqlalchemy import text
+from core.runtime_reliability import TickProgress
 
 logger = logging.getLogger(__name__)
 BATCH_SIZE = 200
@@ -34,6 +35,7 @@ def complete_due_appointments(session, *, now, limit=BATCH_SIZE):
 class AppointmentCompletionScheduler:
     def __init__(self, *, session_factory):
         self.session_factory = session_factory
+        self.progress = TickProgress()
 
     def validate_startup(self):
         with self.session_factory() as session:
@@ -52,6 +54,7 @@ class AppointmentCompletionScheduler:
             delay = POLL_SECONDS
             try:
                 count = await asyncio.to_thread(self.run_once)
+                self.progress.success()
                 if count:
                     logger.info('Automatically completed appointments count=%s', count)
                 if count == BATCH_SIZE:

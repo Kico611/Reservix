@@ -29,7 +29,7 @@ services:
       context: ./backend
     restart: unless-stopped
     env_file: ./deploy/production.env
-    command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-access-log", "--no-proxy-headers"]
+    command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-access-log", "--no-proxy-headers", "--timeout-graceful-shutdown", "75"]
     depends_on:
       postgres:
         condition: service_healthy

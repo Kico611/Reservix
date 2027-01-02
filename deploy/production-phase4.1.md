@@ -1,0 +1,9 @@
+# P4.1 – Production ingress fence
+
+Production webhook requests must pass channel authentication first, then require an armed production runtime, enabled dynamic supervisor and outbox flags, and a valid unique allowlist containing the channel. Rejected authenticated requests receive HTTP 503 before DB access or payload processing. Missing/invalid secrets still receive 401. Messages and delivery status callbacks are both gated. Development/sandbox behaviour is unchanged. The gate complements the closed reverse proxy routes; it does not open any route, enable flags, perform a migration or alter database data.
+
+The gate checks configured readiness, not live worker heartbeats, channel credential availability, or provider health. Existing channel checks remain in place. A process may accept ingress while a worker is temporarily impaired; durable outbox/reconciliation policies remain responsible. Already-running requests may finish after a stop. Changes to Compose env require container recreation. While paused, provider callbacks may receive 503; provider retries/retention and cutover handling must be verified, not assumed. Do not open provider routes during migration until flags, allowed channels and credentials are verified. No change to v1.
+
+Tests use FastAPI TestClient with a fake processor and real webhook authentication. No DB or provider access. Run from backend: `python -m unittest discover -s tests/unit -p test_production_webhook_fence.py -v` and `python -m unittest discover -s tests/unit -p test_webhook_v2.py -v`. Run existing HTTP/security checks after rebuilding v2. Live delivery is deferred to isolated sandbox testing/cutover.
+
+Next P4: supervisor liveness and advisory lock connection loss; bounded DB and HTTP waits/shutdown; outbox lease/unknown recovery and receipts; maintenance/monitoring; channel provisioning and migration consistency; capacity tests in P5. Check each separately; do not treat this as a complete architecture audit.
